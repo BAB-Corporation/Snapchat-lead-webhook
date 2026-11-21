@@ -1,0 +1,245 @@
+{
+  "info": {
+    "name": "Masheed × LeapAI — Snapchat lead webhook",
+    "description": "Folder 1 sends a signed sample lead to your webhook (webhook.site or server.js), the same way Snapchat would.\nFolder 2 runs the real Snap Marketing API setup: get a token, connect the Masheed form to the webhook, test, list, delete.\n\nSet the collection variables first (Collection → Variables). Never share client_secret, refresh_token or hmac_secret.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "webhook_url", "value": "http://localhost:3000/snap-leads" },
+    { "key": "hmac_secret", "value": "test_hmac_secret" },
+    { "key": "client_id", "value": "" },
+    { "key": "client_secret", "value": "" },
+    { "key": "redirect_uri", "value": "" },
+    { "key": "auth_code", "value": "" },
+    { "key": "access_token", "value": "" },
+    { "key": "refresh_token", "value": "" },
+    { "key": "form_id", "value": "" },
+    { "key": "integration_id", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1 · Test the webhook (simulate Snapchat)",
+      "item": [
+        {
+          "name": "Send signed test lead",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Builds a sample lead and signs it like Snap: HMAC-SHA256(hmac_secret, t + '.' + body)",
+                  "const lead = {",
+                  "  lead_id: 'test-' + Date.now(),",
+                  "  create_time: new Date().toISOString(),",
+                  "  form_id: pm.collectionVariables.get('form_id') || 'MASHEED_FORM_ID',",
+                  "  form_name: 'Masheed - Register interest',",
+                  "  ad_account_id: 'TEST_AD_ACCOUNT',",
+                  "  campaign_id: 'TEST_CAMPAIGN',",
+                  "  campaign_name: 'Masheed Snapchat Leads (test)',",
+                  "  ad_id: 'TEST_AD',",
+                  "  ad_name: 'Masheed ad (test)',",
+                  "  ad_squad_id: 'TEST_SQUAD',",
+                  "  ad_squad_name: 'Riyadh (test)',",
+                  "  first_name: 'Test',",
+                  "  last_name: 'Customer',",
+                  "  phone_number: '+966500000000',",
+                  "  custom_field_1: 'Buying',",
+                  "  consent_1: true",
+                  "};",
+                  "const body = JSON.stringify(lead);",
+                  "const t = String(Date.now());",
+                  "const sig = CryptoJS.HmacSHA256(t + '.' + body, pm.collectionVariables.get('hmac_secret')).toString(CryptoJS.enc.Hex);",
+                  "pm.variables.set('lead_body', body);",
+                  "pm.variables.set('sig_t', t);",
+                  "pm.variables.set('sig', sig);",
+                  "console.log('t =', t, '\\nsignature =', sig, '\\nbody =', body);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Webhook accepted the lead (2xx)', () => pm.expect(pm.response.code).to.be.within(200, 299));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "t", "value": "{{sig_t}}" },
+              { "key": "signature", "value": "{{sig}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{{lead_body}}" },
+            "url": { "raw": "{{webhook_url}}" },
+            "description": "Sends a sample lead to {{webhook_url}}. With webhook.site you'll see it in your inbox. With server.js (SNAP_HMAC_SECRET set to the same hmac_secret) it should reply {\"ok\":true}; send it twice to see the duplicate skipped."
+          }
+        },
+        {
+          "name": "Send lead with BAD signature (should be rejected by server.js)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "t", "value": "1700000000000" },
+              { "key": "signature", "value": "bad-signature" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"lead_id\":\"bad-1\",\"first_name\":\"Fake\",\"phone_number\":\"+966500000001\"}" },
+            "url": { "raw": "{{webhook_url}}" },
+            "description": "server.js should answer 401 invalid signature. (webhook.site accepts everything, so it will show 200.)"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 · Snap API setup (real account)",
+      "item": [
+        {
+          "name": "0 · Authorize link (open in browser, not Postman)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://accounts.snapchat.com/login/oauth2/authorize?client_id={{client_id}}&redirect_uri={{redirect_uri}}&response_type=code&scope=snapchat-marketing-api",
+              "protocol": "https",
+              "host": ["accounts", "snapchat", "com"],
+              "path": ["login", "oauth2", "authorize"],
+              "query": [
+                { "key": "client_id", "value": "{{client_id}}" },
+                { "key": "redirect_uri", "value": "{{redirect_uri}}" },
+                { "key": "response_type", "value": "code" },
+                { "key": "scope", "value": "snapchat-marketing-api" }
+              ]
+            },
+            "description": "Copy this URL into a browser, sign in with the Masheed Organization Admin account and approve. You'll be sent to redirect_uri with ?code=... — paste that code into the auth_code variable."
+          }
+        },
+        {
+          "name": "1 · Get access token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j.access_token) pm.collectionVariables.set('access_token', j.access_token);",
+                  "if (j.refresh_token) pm.collectionVariables.set('refresh_token', j.refresh_token);",
+                  "pm.test('Got access token', () => pm.expect(j.access_token).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "authorization_code" },
+                { "key": "client_id", "value": "{{client_id}}" },
+                { "key": "client_secret", "value": "{{client_secret}}" },
+                { "key": "code", "value": "{{auth_code}}" },
+                { "key": "redirect_uri", "value": "{{redirect_uri}}" }
+              ]
+            },
+            "url": { "raw": "https://accounts.snapchat.com/login/oauth2/access_token" }
+          }
+        },
+        {
+          "name": "1b · Refresh access token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j.access_token) pm.collectionVariables.set('access_token', j.access_token);",
+                  "if (j.refresh_token) pm.collectionVariables.set('refresh_token', j.refresh_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "refresh_token" },
+                { "key": "client_id", "value": "{{client_id}}" },
+                { "key": "client_secret", "value": "{{client_secret}}" },
+                { "key": "refresh_token", "value": "{{refresh_token}}" }
+              ]
+            },
+            "url": { "raw": "https://accounts.snapchat.com/login/oauth2/access_token" },
+            "description": "Use when the access token has expired."
+          }
+        },
+        {
+          "name": "2 · Connect form to webhook",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "// Find integrationId / hmacSecret wherever they sit in the response",
+                  "function find(o, k) { if (!o || typeof o !== 'object') return; if (k in o) return o[k]; for (const v of Object.values(o)) { const r = find(v, k); if (r !== undefined) return r; } }",
+                  "const id = find(j, 'integrationId') || find(j, 'integration_id') || find(j, 'id');",
+                  "const secret = find(j, 'hmacSecret') || find(j, 'hmac_secret');",
+                  "if (id) pm.collectionVariables.set('integration_id', id);",
+                  "if (secret) pm.collectionVariables.set('hmac_secret', secret);",
+                  "pm.test('Webhook created', () => pm.expect(pm.response.code).to.be.within(200, 299));",
+                  "console.log('integration_id:', id, ' hmacSecret saved:', !!secret);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"form_id\": \"{{form_id}}\",\n  \"webhook_url\": \"{{webhook_url}}\"\n}" },
+            "url": { "raw": "https://adsapi.snapchat.com/v1/lead_gen/integrations/public_webhook" },
+            "description": "Connects the Masheed lead form to {{webhook_url}}. Saves integration_id and the real hmac_secret into the collection variables."
+          }
+        },
+        {
+          "name": "3 · Ask Snap to send a test lead",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": { "raw": "https://adsapi.snapchat.com/v1/lead_gen/integrations/{{integration_id}}/test" },
+            "description": "Snap posts sample lead data to your webhook. Check webhook.site (or the server.js log) — and note the exact signature/timestamp header names Snap uses."
+          }
+        },
+        {
+          "name": "4 · List webhooks on the form",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": { "raw": "https://adsapi.snapchat.com/v1/lead_gen/forms/{{form_id}}/integrations?partner_type=PUBLIC_WEBHOOK" }
+          }
+        },
+        {
+          "name": "5 · Delete webhook",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": { "raw": "https://adsapi.snapchat.com/v1/lead_gen/integrations/{{integration_id}}" },
+            "description": "Stops webhook events for the form. Use it to switch from webhook.site to the real server: delete, change webhook_url, then run step 2 again."
+          }
+        }
+      ]
+    }
+  ]
+}
