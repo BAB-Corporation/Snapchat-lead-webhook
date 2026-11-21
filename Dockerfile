@@ -7,11 +7,14 @@ RUN addgroup -S app && adduser -S app -G app \
   && mkdir -p /app/data \
   && chown -R app:app /app
 
+COPY package.json ./
+RUN npm install --omit=dev && chown -R app:app /app/node_modules
+
 COPY --chown=app:app server.js ./
 
 ENV PORT=3000 \
     NODE_ENV=production \
-    LEADS_FILE=/app/data/leads.jsonl
+    LEADS_XLSX=/app/data/leads.xlsx
 
 EXPOSE 3000
 

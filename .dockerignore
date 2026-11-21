@@ -3,6 +3,8 @@
 .env
 *.md
 leads.jsonl
+leads.xlsx
+leads.xlsx.tmp
 data/
 node_modules/
 Masheed-Snap-Webhook.postman_collection.json

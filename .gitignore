@@ -1,4 +1,5 @@
-leads.jsonl
+leads.xlsx
+leads.xlsx.tmp
 data/
 .env
 node_modules/

@@ -1,0 +1,9 @@
+{
+  "name": "masheed-snap-webhook",
+  "version": "2.0.0",
+  "description": "Snapchat lead webhook: verify, save to Excel, WhatsApp confirmation to the customer",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "exceljs": "^4.4.0" }
+}
