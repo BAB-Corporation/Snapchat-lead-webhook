@@ -98,7 +98,7 @@ WhatsApp status examples: `pending`, `sent: …`, `skipped: no consent`, `skippe
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `SNAP_HMAC_SECRET` | **yes** | — | `hmacSecret` from Snap when the webhook is created |
-| `PORT` | no | `3000` | Listen port |
+| `PORT` | no | `3011` | Listen port |
 | `LEADS_XLSX` | no | `./leads.xlsx` | Path to Excel file (Docker: `/app/data/leads.xlsx`) |
 | `WA_TOKEN` | for WA | empty | WhatsApp Cloud API permanent token |
 | `WA_PHONE_NUMBER_ID` | for WA | empty | Meta business phone number ID |
@@ -122,12 +122,12 @@ cd C:\xampp\php\www\meshad
 npm install
 # set SNAP_HMAC_SECRET in .env, then either export vars or use a dotenv loader
 $env:SNAP_HMAC_SECRET="test_hmac_secret"
-$env:PORT="3000"
+$env:PORT="3011"
 $env:LEADS_XLSX="./leads.xlsx"
 npm start
 ```
 
-You should see: `Listening on :3000/snap-leads  →  …/leads.xlsx`  
+You should see: `Listening on :3011/snap-leads  →  …/leads.xlsx`  
 If WhatsApp env is empty: `WhatsApp is OFF …`
 
 Close `leads.xlsx` in Excel before writing; an open file can cause `500 storage error`.
@@ -151,7 +151,7 @@ docker compose down
 ```
 
 - Image: `meshad-snap-webhook:latest`
-- Host port: `PORT` from `.env` (default `3000`) → container `3000`
+- Host port: `PORT` from `.env` (default `3011`) → container `3011`
 - Excel persists in Docker volume `snap_leads` as `/app/data/leads.xlsx`
 - Healthcheck hits `GET /health`
 
@@ -161,7 +161,7 @@ docker compose down
 
 1. Import `Masheed-Snap-Webhook.postman_collection.json`.
 2. Collection variables:
-   - `webhook_url` = `http://localhost:3000/snap-leads`
+   - `webhook_url` = `http://localhost:3011/snap-leads`
    - `hmac_secret` = same value as `SNAP_HMAC_SECRET`
 3. Folder **1 · Test the webhook**:
    - **Send signed test lead** → expect `200` `{"ok":true}` and a new Excel row

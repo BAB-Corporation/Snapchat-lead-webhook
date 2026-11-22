@@ -12,15 +12,15 @@ RUN npm install --omit=dev && chown -R app:app /app/node_modules
 
 COPY --chown=app:app server.js ./
 
-ENV PORT=3000 \
+ENV PORT=3011  \
     NODE_ENV=production \
     LEADS_XLSX=/app/data/leads.xlsx
 
-EXPOSE 3000
+EXPOSE 3011 
 
 USER app
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD node -e "require('http').get('http://127.0.0.1:'+(process.env.PORT||3000)+'/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
+  CMD node -e "require('http').get('http://127.0.0.1:'+(process.env.PORT||3011)+'/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
 
 CMD ["node", "server.js"]

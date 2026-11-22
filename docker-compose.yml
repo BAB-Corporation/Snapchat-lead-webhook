@@ -5,9 +5,9 @@ services:
     container_name: meshad-snap-webhook
     restart: unless-stopped
     ports:
-      - "${PORT:-3000}:3000"
+      - "${PORT:-3011}:3011"
     environment:
-      PORT: "3000"
+      PORT: "3011"
       SNAP_HMAC_SECRET: "${SNAP_HMAC_SECRET:?Set SNAP_HMAC_SECRET in .env}"
       LEADS_XLSX: /app/data/leads.xlsx
       WA_TOKEN: "${WA_TOKEN:-}"

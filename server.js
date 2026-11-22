@@ -15,7 +15,7 @@ const path = require("path");
 const ExcelJS = require("exceljs");
 
 // ---------- settings (from environment / .env) ----------
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3011;
 const WEBHOOK_PATH = "/snap-leads";
 const HMAC_SECRET = process.env.SNAP_HMAC_SECRET;
 const LEADS_XLSX = process.env.LEADS_XLSX || path.join(__dirname, "leads.xlsx");

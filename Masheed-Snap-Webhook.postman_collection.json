@@ -1,11 +1,12 @@
 {
   "info": {
-    "name": "Masheed × LeapAI — Snapchat lead webhook",
-    "description": "Folder 1 sends a signed sample lead to your webhook (webhook.site or server.js), the same way Snapchat would.\nFolder 2 runs the real Snap Marketing API setup: get a token, connect the Masheed form to the webhook, test, list, delete.\n\nSet the collection variables first (Collection → Variables). Never share client_secret, refresh_token or hmac_secret.",
+    "name": "Masheed × LeapAI — Snapchat lead webhook (v2)",
+    "description": "v2 flow: Snap (or this collection) POSTs a signed lead → server verifies HMAC → saves a row to leads.xlsx → sends WhatsApp template if the lead consented (WA_TOKEN / WA_PHONE_NUMBER_ID on the server .env).\n\nFolder 1 simulates Snapchat against local server.js.\nFolder 2 runs the real Snap Marketing API setup: get a token, connect the Masheed form to the webhook, test, list, delete.\n\nSet collection variables first (Collection → Variables). hmac_secret must match SNAP_HMAC_SECRET. Never put WA_TOKEN in Postman. Never share client_secret, refresh_token or hmac_secret.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "webhook_url", "value": "http://localhost:3000/snap-leads" },
+    { "key": "webhook_url", "value": "http://localhost:3011/snap-leads" },
+    { "key": "health_url", "value": "http://localhost:3011/health" },
     { "key": "hmac_secret", "value": "test_hmac_secret" },
     { "key": "client_id", "value": "" },
     { "key": "client_secret", "value": "" },
@@ -21,7 +22,31 @@
       "name": "1 · Test the webhook (simulate Snapchat)",
       "item": [
         {
-          "name": "Send signed test lead",
+          "name": "GET Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Health returns 200', () => pm.expect(pm.response.code).to.eql(200));",
+                  "pm.test('Body has ok:true', () => {",
+                  "  const j = pm.response.json();",
+                  "  pm.expect(j.ok).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{health_url}}",
+            "description": "Checks that server.js is up. Expect 200 {\"ok\":true}."
+          }
+        },
+        {
+          "name": "Send signed test lead (consent Yes)",
           "event": [
             {
               "listen": "prerequest",
@@ -30,7 +55,7 @@
                 "exec": [
                   "// Builds a sample lead and signs it like Snap: HMAC-SHA256(hmac_secret, t + '.' + body)",
                   "const lead = {",
-                  "  lead_id: 'test-' + Date.now(),",
+                  "  lead_id: 'test-yes-' + Date.now(),",
                   "  create_time: new Date().toISOString(),",
                   "  form_id: pm.collectionVariables.get('form_id') || 'MASHEED_FORM_ID',",
                   "  form_name: 'Masheed - Register interest',",
@@ -62,7 +87,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Webhook accepted the lead (2xx)', () => pm.expect(pm.response.code).to.be.within(200, 299));"
+                  "pm.test('Webhook accepted the lead (2xx)', () => pm.expect(pm.response.code).to.be.within(200, 299));",
+                  "pm.test('Body contains ok', () => pm.expect(pm.response.text()).to.include('ok'));"
                 ]
               }
             }
@@ -75,12 +101,83 @@
               { "key": "signature", "value": "{{sig}}" }
             ],
             "body": { "mode": "raw", "raw": "{{lead_body}}" },
-            "url": { "raw": "{{webhook_url}}" },
-            "description": "Sends a sample lead to {{webhook_url}}. With webhook.site you'll see it in your inbox. With server.js (SNAP_HMAC_SECRET set to the same hmac_secret) it should reply {\"ok\":true}; send it twice to see the duplicate skipped."
+            "url": "{{webhook_url}}",
+            "description": "Signed lead with consent_1: true. Expect {\"ok\":true} and a new row in leads.xlsx.\n\nWhatsApp status column: \"sent:…\" if WA_TOKEN + WA_PHONE_NUMBER_ID are set on the server; otherwise \"skipped: WhatsApp not configured\".\n\nhmac_secret must match SNAP_HMAC_SECRET. Sending the same lead_id twice is skipped as a duplicate."
+          }
+        },
+        {
+          "name": "Send signed test lead (consent No)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Builds a sample lead WITHOUT consent and signs it like Snap",
+                  "const lead = {",
+                  "  lead_id: 'test-no-' + Date.now(),",
+                  "  create_time: new Date().toISOString(),",
+                  "  form_id: pm.collectionVariables.get('form_id') || 'MASHEED_FORM_ID',",
+                  "  form_name: 'Masheed - Register interest',",
+                  "  ad_account_id: 'TEST_AD_ACCOUNT',",
+                  "  campaign_id: 'TEST_CAMPAIGN',",
+                  "  campaign_name: 'Masheed Snapchat Leads (test)',",
+                  "  ad_id: 'TEST_AD',",
+                  "  ad_name: 'Masheed ad (test)',",
+                  "  ad_squad_id: 'TEST_SQUAD',",
+                  "  ad_squad_name: 'Riyadh (test)',",
+                  "  first_name: 'NoConsent',",
+                  "  last_name: 'Customer',",
+                  "  phone_number: '+966500000002',",
+                  "  custom_field_1: 'Buying',",
+                  "  consent_1: false",
+                  "};",
+                  "const body = JSON.stringify(lead);",
+                  "const t = String(Date.now());",
+                  "const sig = CryptoJS.HmacSHA256(t + '.' + body, pm.collectionVariables.get('hmac_secret')).toString(CryptoJS.enc.Hex);",
+                  "pm.variables.set('lead_body', body);",
+                  "pm.variables.set('sig_t', t);",
+                  "pm.variables.set('sig', sig);",
+                  "console.log('t =', t, '\\nsignature =', sig, '\\nbody =', body);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Webhook accepted the lead (2xx)', () => pm.expect(pm.response.code).to.be.within(200, 299));",
+                  "pm.test('Body contains ok', () => pm.expect(pm.response.text()).to.include('ok'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "t", "value": "{{sig_t}}" },
+              { "key": "signature", "value": "{{sig}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{{lead_body}}" },
+            "url": "{{webhook_url}}",
+            "description": "Signed lead with consent_1: false. Expect {\"ok\":true} and a new Excel row. WhatsApp status should be \"skipped: no consent\" (no message to the customer)."
           }
         },
         {
           "name": "Send lead with BAD signature (should be rejected by server.js)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejected with 401', () => pm.expect(pm.response.code).to.eql(401));"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
@@ -89,7 +186,7 @@
               { "key": "signature", "value": "bad-signature" }
             ],
             "body": { "mode": "raw", "raw": "{\"lead_id\":\"bad-1\",\"first_name\":\"Fake\",\"phone_number\":\"+966500000001\"}" },
-            "url": { "raw": "{{webhook_url}}" },
+            "url": "{{webhook_url}}",
             "description": "server.js should answer 401 invalid signature. (webhook.site accepts everything, so it will show 200.)"
           }
         }
@@ -219,7 +316,7 @@
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
             "url": { "raw": "https://adsapi.snapchat.com/v1/lead_gen/integrations/{{integration_id}}/test" },
-            "description": "Snap posts sample lead data to your webhook. Check webhook.site (or the server.js log) — and note the exact signature/timestamp header names Snap uses."
+            "description": "Snap posts sample lead data to your webhook. Check leads.xlsx and the server.js log — and note the exact signature/timestamp header names Snap uses."
           }
         },
         {
