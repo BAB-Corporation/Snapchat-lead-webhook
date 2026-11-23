@@ -8,7 +8,7 @@ Folder **2 · Snap API setup** talks to Snapchat’s real Marketing API. It need
 
 | Check | Pass looks like |
 |-------|-----------------|
-| Server is up | `GET /health` → `200` `{"ok":true}` |
+| Server is up | `GET /snap-leads/health` → `200` `{"ok":true}` |
 | Signed lead, consent yes | `POST /snap-leads` → `200` `{"ok":true}` and one new Excel row |
 | Signed lead, consent no | `200` `{"ok":true}` and one new Excel row; no WhatsApp send once WhatsApp is configured |
 | Bad signature | `401` and no new row |
@@ -39,7 +39,7 @@ npm start
 
 | Variable | Local value |
 |----------|-------------|
-| `health_url` | `http://localhost:3011/health` |
+| `health_url` | `http://localhost:3011/snap-leads/health` |
 | `webhook_url` | `http://localhost:3011/snap-leads` |
 | `hmac_secret` | same as `SNAP_HMAC_SECRET` |
 
@@ -150,7 +150,7 @@ Expected:
 | `200` | Signature valid. New leads are saved. Duplicates are acknowledged and not written again. |
 | `400` | Signature valid, body is not JSON |
 | `401` | Missing or wrong `t` / `signature` |
-| `404` | Any path other than `GET /health` or `POST /snap-leads` |
+| `404` | Any path other than `GET /snap-leads/health` or `POST /snap-leads` |
 | `500` | Excel write failed |
 
 ## Last local run

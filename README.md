@@ -71,7 +71,7 @@ WhatsApp runs **after** the HTTP `200`, so Snap never waits on Meta.
 
 | Method | Path | Auth | Response |
 |--------|------|------|----------|
-| `GET` | `/health` | none | `200` `{"ok":true}` |
+| `GET` | `/snap-leads/health` | none | `200` `{"ok":true}` |
 | `POST` | `/snap-leads` | HMAC headers | `200` `{"ok":true}` |
 | other | — | — | `404` |
 
@@ -155,7 +155,7 @@ docker compose down
 - Image: `meshad-snap-webhook:latest`
 - Host port: `PORT` from `.env` (default `3011`) → container `3011`
 - Excel is saved on this PC at `data/leads.xlsx` (container path `/app/data/leads.xlsx`)
-- Healthcheck hits `GET /health`
+- Healthcheck hits `GET /snap-leads/health`
 
 ---
 
@@ -189,7 +189,7 @@ The sign-in, webhook, and production secret steps are in [SNAP-SETUP.md](SNAP-SE
 | `addLead()` / `seen` | Excel append + de-dupe by Lead ID |
 | `sendWhatsApp()` | Template message via Graph API |
 | `setWhatsAppStatus()` | Updates the row’s WhatsApp status cell |
-| HTTP handler | Routes `/health` and `/snap-leads`; WA after `200` |
+| HTTP handler | Routes `GET /snap-leads/health` and `POST /snap-leads`; WA after `200` |
 
 ---
 

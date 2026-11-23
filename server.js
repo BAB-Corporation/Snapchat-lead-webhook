@@ -183,7 +183,7 @@ async function sendWhatsApp(lead) {
 
 // ---------- HTTP server ----------
 const server = http.createServer((req, res) => {
-  if (req.method === "GET" && req.url === "/health") {
+  if (req.method === "GET" && req.url === `${WEBHOOK_PATH}/health`) {
     res.writeHead(200, { "Content-Type": "application/json" }).end('{"ok":true}');
     return;
   }

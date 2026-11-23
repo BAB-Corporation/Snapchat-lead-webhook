@@ -6,7 +6,7 @@
   },
   "variable": [
     { "key": "webhook_url", "value": "http://localhost:3011/snap-leads" },
-    { "key": "health_url", "value": "http://localhost:3011/health" },
+    { "key": "health_url", "value": "http://localhost:3011/snap-leads/health" },
     { "key": "hmac_secret", "value": "test_hmac_secret" },
     { "key": "client_id", "value": "e0f22091-908e-49aa-9722-15833d7c50b5" },
     { "key": "client_secret", "value": "67099cf429cd4910323f" },
