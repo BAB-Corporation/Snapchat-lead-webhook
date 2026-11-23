@@ -181,13 +181,22 @@ async function sendWhatsApp(lead) {
   return `sent: ${data?.messages?.[0]?.id || "ok"}`;
 }
 
+// Normalize path: drop query string and trailing slash (nginx may redirect /snap-leads → /snap-leads/)
+function requestPath(url) {
+  const pathOnly = String(url || "/").split("?")[0];
+  if (pathOnly.length > 1 && pathOnly.endsWith("/")) return pathOnly.slice(0, -1);
+  return pathOnly;
+}
+
 // ---------- HTTP server ----------
 const server = http.createServer((req, res) => {
-  if (req.method === "GET" && req.url === `${WEBHOOK_PATH}/health`) {
+  const pathname = requestPath(req.url);
+
+  if (req.method === "GET" && pathname === `${WEBHOOK_PATH}/health`) {
     res.writeHead(200, { "Content-Type": "application/json" }).end('{"ok":true}');
     return;
   }
-  if (req.method !== "POST" || req.url !== WEBHOOK_PATH) {
+  if (req.method !== "POST" || pathname !== WEBHOOK_PATH) {
     res.writeHead(404).end();
     return;
   }
