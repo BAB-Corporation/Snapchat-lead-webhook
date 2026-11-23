@@ -16,7 +16,4 @@ services:
       WA_TEMPLATE_LANG: "${WA_TEMPLATE_LANG:-ar}"
       WA_API_VERSION: "${WA_API_VERSION:-v21.0}"
     volumes:
-      - snap_leads:/app/data
-
-volumes:
-  snap_leads:
+      - ./data:/app/data

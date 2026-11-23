@@ -2,4 +2,5 @@ leads.xlsx
 leads.xlsx.tmp
 data/
 .env
+snap.local.postman_environment.json
 node_modules/

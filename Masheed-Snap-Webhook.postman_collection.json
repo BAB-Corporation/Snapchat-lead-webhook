@@ -8,13 +8,13 @@
     { "key": "webhook_url", "value": "http://localhost:3011/snap-leads" },
     { "key": "health_url", "value": "http://localhost:3011/health" },
     { "key": "hmac_secret", "value": "test_hmac_secret" },
-    { "key": "client_id", "value": "" },
-    { "key": "client_secret", "value": "" },
-    { "key": "redirect_uri", "value": "" },
-    { "key": "auth_code", "value": "" },
-    { "key": "access_token", "value": "" },
-    { "key": "refresh_token", "value": "" },
-    { "key": "form_id", "value": "" },
+    { "key": "client_id", "value": "e0f22091-908e-49aa-9722-15833d7c50b5" },
+    { "key": "client_secret", "value": "67099cf429cd4910323f" },
+    { "key": "redirect_uri", "value": "https://oauth.pstmn.io/v1/callback" },
+    { "key": "auth_code", "value": "Fg7bNvFEkdXN7SOWoUiF767Oj8HLvIchaSzuNFOUfWA" },
+    { "key": "access_token", "value": "hCgwKCjE3OTQxODYwMTASzgEwKF43uK5jRjBXlSbgtKVDT3NR4TNGE9vaTEMuuv7y6VxhOUQBIBjm7MHagja-L5GvFaYDCrJv8R2TTTmavQWzNMdrdxxRtnBPfs8Cb6_skUpPdVr6pbT6OuN3KaC5eFos6w6jV9HqE2lZTt04RHknAcp3XzNmFHFpRJvDpWhZlZRfwHGIxZaDFVSx3F0cVyp0ZXLmfHeJ2mkmpp7mWb-VQXju93pf_DW1Vqfk6qk3Iw4xrTsq0fzGJ7k7HcrGAILQ2qH-M2sa8Qazkk6v8A" },
+    { "key": "refresh_token", "value": "hCgwKCjE3ODk5NTI0MDkSpQGjLc_yE1rTP9OhJLViq-mtWWH6-xcSKq0VfPeljqEwzOxwfP1G7B76Kwwb7aYftepQq-pALBjdnp_zgyUwv-iUsPjmDWmkURCGhvO7e27DhyQYHYJCZqHK9v13ORpI7VYz6pKDkyZTGzW_M2VHPzGzj0fE5xJp-hA9hejfkHepiU7Ka7BMaO0QSyXm5OueeXvBzU-uyRwvx0KN4Nm8hdY973IHsow" },
+    { "key": "form_id", "value": "99a06c88-5af6-48ce-89d8-6f46bfbe4ea4" },
     { "key": "integration_id", "value": "" }
   ],
   "item": [
@@ -244,7 +244,7 @@
                 { "key": "redirect_uri", "value": "{{redirect_uri}}" }
               ]
             },
-            "url": { "raw": "https://accounts.snapchat.com/login/oauth2/access_token" }
+            "url": "https://accounts.snapchat.com/login/oauth2/access_token"
           }
         },
         {
@@ -274,7 +274,7 @@
                 { "key": "refresh_token", "value": "{{refresh_token}}" }
               ]
             },
-            "url": { "raw": "https://accounts.snapchat.com/login/oauth2/access_token" },
+            "url": "https://accounts.snapchat.com/login/oauth2/access_token",
             "description": "Use when the access token has expired."
           }
         },
@@ -306,7 +306,7 @@
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": { "mode": "raw", "raw": "{\n  \"form_id\": \"{{form_id}}\",\n  \"webhook_url\": \"{{webhook_url}}\"\n}" },
-            "url": { "raw": "https://adsapi.snapchat.com/v1/lead_gen/integrations/public_webhook" },
+            "url": "https://adsapi.snapchat.com/v1/lead_gen/integrations/public_webhook",
             "description": "Connects the Masheed lead form to {{webhook_url}}. Saves integration_id and the real hmac_secret into the collection variables."
           }
         },
@@ -315,7 +315,7 @@
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
-            "url": { "raw": "https://adsapi.snapchat.com/v1/lead_gen/integrations/{{integration_id}}/test" },
+            "url": "https://adsapi.snapchat.com/v1/lead_gen/integrations/{{integration_id}}/test",
             "description": "Snap posts sample lead data to your webhook. Check leads.xlsx and the server.js log — and note the exact signature/timestamp header names Snap uses."
           }
         },
@@ -324,7 +324,7 @@
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
-            "url": { "raw": "https://adsapi.snapchat.com/v1/lead_gen/forms/{{form_id}}/integrations?partner_type=PUBLIC_WEBHOOK" }
+            "url": "https://adsapi.snapchat.com/v1/lead_gen/forms/{{form_id}}/integrations?partner_type=PUBLIC_WEBHOOK"
           }
         },
         {
@@ -332,7 +332,7 @@
           "request": {
             "method": "DELETE",
             "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
-            "url": { "raw": "https://adsapi.snapchat.com/v1/lead_gen/integrations/{{integration_id}}" },
+            "url": "https://adsapi.snapchat.com/v1/lead_gen/integrations/{{integration_id}}",
             "description": "Stops webhook events for the form. Use it to switch from webhook.site to the real server: delete, change webhook_url, then run step 2 again."
           }
         }

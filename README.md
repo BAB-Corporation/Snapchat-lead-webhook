@@ -16,6 +16,8 @@ Requires **Node.js 18+** and `exceljs`, or **Docker**.
 | `docker-compose.yml` | Build, run, persist Excel volume |
 | `.env` / `.env.example` | Secrets and settings |
 | `Masheed-Snap-Webhook.postman_collection.json` | Local simulate + Snap Marketing API setup |
+| `API-TESTING.md` | How to run and read the local API tests |
+| `SNAP-SETUP.md` | How to connect the real Snapchat form |
 | `leads.xlsx` | Created at runtime (gitignored) |
 
 ---
@@ -99,7 +101,7 @@ WhatsApp status examples: `pending`, `sent: …`, `skipped: no consent`, `skippe
 |----------|----------|---------|-------------|
 | `SNAP_HMAC_SECRET` | **yes** | — | `hmacSecret` from Snap when the webhook is created |
 | `PORT` | no | `3011` | Listen port |
-| `LEADS_XLSX` | no | `./leads.xlsx` | Path to Excel file (Docker: `/app/data/leads.xlsx`) |
+| `LEADS_XLSX` | no | `./leads.xlsx` | Path to Excel file (Docker writes `./data/leads.xlsx` on this PC) |
 | `WA_TOKEN` | for WA | empty | WhatsApp Cloud API permanent token |
 | `WA_PHONE_NUMBER_ID` | for WA | empty | Meta business phone number ID |
 | `WA_TEMPLATE` | no | `masheed_lead_received` | Approved template name |
@@ -152,40 +154,28 @@ docker compose down
 
 - Image: `meshad-snap-webhook:latest`
 - Host port: `PORT` from `.env` (default `3011`) → container `3011`
-- Excel persists in Docker volume `snap_leads` as `/app/data/leads.xlsx`
+- Excel is saved on this PC at `data/leads.xlsx` (container path `/app/data/leads.xlsx`)
 - Healthcheck hits `GET /health`
 
 ---
 
-## Test with Postman
+## Test the API
 
-1. Import `Masheed-Snap-Webhook.postman_collection.json`.
-2. Collection variables:
-   - `webhook_url` = `http://localhost:3011/snap-leads`
-   - `hmac_secret` = same value as `SNAP_HMAC_SECRET`
-3. Folder **1 · Test the webhook**:
-   - **Send signed test lead** → expect `200` `{"ok":true}` and a new Excel row
-   - Same `lead_id` again → logged as duplicate
-   - **Send lead with BAD signature** → expect `401`
+Full steps, expected rows, and the duplicate check are in [API-TESTING.md](API-TESTING.md).
 
-With WhatsApp configured and `consent_1: true`, check the **WhatsApp status** column and server logs.
+From the repo root, with the server on port 3011 and `hmac_secret` equal to `SNAP_HMAC_SECRET`:
+
+```powershell
+postman collection run "Masheed-Snap-Webhook.postman_collection.json" -i "1 · Test the webhook (simulate Snapchat)" --no-report-events
+```
+
+That folder checks health, a consented lead, a lead with no consent, and a bad signature. A passing run is 4 requests, 7 assertions, exit code 0.
 
 ---
 
 ## Connect a real Snapchat form
 
-Use folder **2 · Snap API setup** in the collection (Organization Admin account):
-
-1. Set `client_id`, `client_secret`, `redirect_uri`, `form_id`.
-2. Open **0 · Authorize link** in a browser → paste `code` into `auth_code`.
-3. **1 · Get access token** (saves tokens into collection vars).
-4. Set `webhook_url` to a **public HTTPS** URL ending in `/snap-leads`.
-5. **2 · Connect form to webhook** → saves `integration_id` and real `hmac_secret`.
-6. Put that secret into `.env` as `SNAP_HMAC_SECRET` and restart.
-7. **3 · Ask Snap to send a test lead** → confirm Excel row + optional WhatsApp.
-8. **5 · Delete webhook** when switching URLs, then recreate with step 2.
-
-Official API: [Snap Lead Generation Ads](https://developers.snap.com/marketing-api/Ads-API/lead-generation-ads).
+The sign-in, webhook, and production secret steps are in [SNAP-SETUP.md](SNAP-SETUP.md).
 
 ---
 
