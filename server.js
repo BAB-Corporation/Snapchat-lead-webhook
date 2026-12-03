@@ -28,7 +28,6 @@ const TIMESTAMP_HEADER = "t";
 const WA_TOKEN = process.env.WA_TOKEN;                         // connector Bearer token
 const WA_SEND_URL = process.env.WA_SEND_URL || "https://connector-g-prod.bab.net.sa/api/send_template";
 const WA_TEMPLATE = process.env.WA_TEMPLATE || "masheed_lead_received";
-const WA_TEMPLATE_LANG = process.env.WA_TEMPLATE_LANG || "ar";
 const WA_ENABLED = Boolean(WA_TOKEN);
 
 if (!HMAC_SECRET) {
@@ -166,7 +165,6 @@ async function sendWhatsApp(lead) {
     body: JSON.stringify({
       phone: to,
       template_name: WA_TEMPLATE,
-      language: WA_TEMPLATE_LANG,
       components: [{ type: "body", parameters: [{ type: "text", text: lead.first_name || "عميلنا" }] }],
     }),
     signal: AbortSignal.timeout(15000),

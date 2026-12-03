@@ -19,8 +19,7 @@
     { "key": "test_phone", "value": "+966500000000" },
     { "key": "wa_send_url", "value": "https://connector-g-prod.bab.net.sa/api/send_template" },
     { "key": "wa_token", "value": "" },
-    { "key": "wa_template", "value": "masheed_lead_received" },
-    { "key": "wa_lang", "value": "ar" }
+    { "key": "wa_template", "value": "masheed_lead_received" }
   ],
   "item": [
     {
@@ -383,10 +382,10 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{wa_phone}}\",\n  \"template_name\": \"{{wa_template}}\",\n  \"language\": \"{{wa_lang}}\",\n  \"components\": [\n    {\n      \"type\": \"body\",\n      \"parameters\": [\n        { \"type\": \"text\", \"text\": \"Test\" }\n      ]\n    }\n  ]\n}"
+              "raw": "{\n  \"phone\": \"{{wa_phone}}\",\n  \"template_name\": \"{{wa_template}}\",\n  \"components\": [\n    {\n      \"type\": \"body\",\n      \"parameters\": [\n        { \"type\": \"text\", \"text\": \"Test\" }\n      ]\n    }\n  ]\n}"
             },
             "url": "{{wa_send_url}}",
-            "description": "Sends the same request server.js sends after a consented lead. Sends a real WhatsApp to test_phone.\n\nUse it to confirm wa_token, wa_template and wa_lang work before testing the full webhook. Set the same values as WA_TOKEN / WA_TEMPLATE / WA_TEMPLATE_LANG in the server .env. The response is logged in the Postman console, which shows what the connector returns on success."
+            "description": "Sends the same request server.js sends after a consented lead. Sends a real WhatsApp to test_phone.\n\nUse it to confirm wa_token, wa_template work before testing the full webhook. Set the same values as WA_TOKEN / WA_TEMPLATE in the server .env. The response is logged in the Postman console, which shows what the connector returns on success."
           }
         }
       ]

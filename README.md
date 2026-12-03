@@ -61,11 +61,11 @@ A message is sent only when all of these are true:
 2. Lead `consent_1` is true → stored as Consent `Yes`
 3. Phone normalizes to digits with country code (Saudi `05…` / `5…` → `966…`)
 
-Default template: `masheed_lead_received` (language `ar`), body parameter = first name (fallback `عميلنا`).
+Default template: `masheed_lead_received`, body parameter = first name (fallback `عميلنا`).
 
 WhatsApp runs **after** the HTTP `200`, so Snap never waits on the WhatsApp connector.
 
-Messages go through the connector at `WA_SEND_URL` (`POST /api/send_template`, Bearer `WA_TOKEN`, body `{ phone, template_name, language, components }`).
+Messages go through the connector at `WA_SEND_URL` (`POST /api/send_template`, Bearer `WA_TOKEN`, body `{ phone, template_name, components }`).
 
 ---
 
@@ -107,7 +107,6 @@ WhatsApp status examples: `pending`, `sent: …`, `skipped: no consent`, `skippe
 | `WA_TOKEN` | for WA | empty | Bearer token for the WhatsApp connector |
 | `WA_SEND_URL` | no | `https://connector-g-prod.bab.net.sa/api/send_template` | Connector send-template endpoint |
 | `WA_TEMPLATE` | no | `masheed_lead_received` | Approved template name |
-| `WA_TEMPLATE_LANG` | no | `ar` | Template language code |
 
 ```powershell
 copy .env.example .env
