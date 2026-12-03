@@ -11,9 +11,8 @@ services:
       SNAP_HMAC_SECRET: "${SNAP_HMAC_SECRET:?Set SNAP_HMAC_SECRET in .env}"
       LEADS_XLSX: /app/data/leads.xlsx
       WA_TOKEN: "${WA_TOKEN:-}"
-      WA_PHONE_NUMBER_ID: "${WA_PHONE_NUMBER_ID:-}"
+      WA_SEND_URL: "${WA_SEND_URL:-https://connector-g-prod.bab.net.sa/api/send_template}"
       WA_TEMPLATE: "${WA_TEMPLATE:-masheed_lead_received}"
       WA_TEMPLATE_LANG: "${WA_TEMPLATE_LANG:-ar}"
-      WA_API_VERSION: "${WA_API_VERSION:-v21.0}"
     volumes:
       - ./data:/app/data

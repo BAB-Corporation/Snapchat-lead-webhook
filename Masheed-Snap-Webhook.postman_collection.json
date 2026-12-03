@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Masheed × LeapAI — Snapchat lead webhook (v2)",
-    "description": "v2 flow: Snap (or this collection) POSTs a signed lead → server verifies HMAC → saves a row to leads.xlsx → sends WhatsApp template if the lead consented (WA_TOKEN / WA_PHONE_NUMBER_ID on the server .env).\n\nFolder 1 simulates Snapchat against local server.js.\nFolder 2 runs the real Snap Marketing API setup: get a token, connect the Masheed form to the webhook, test, list, delete.\n\nSet collection variables first (Collection → Variables). hmac_secret must match SNAP_HMAC_SECRET. Never put WA_TOKEN in Postman. Never share client_secret, refresh_token or hmac_secret.",
+    "description": "v2 flow: Snap (or this collection) POSTs a signed lead → server verifies HMAC → saves a row to leads.xlsx → sends WhatsApp template through the WhatsApp connector (connector-g-prod.bab.net.sa /api/send_template) if the lead consented and WA_TOKEN is set in the server .env.\n\nFolder 1 simulates Snapchat against local server.js.\nFolder 2 runs the real Snap Marketing API setup: get a token, connect the Masheed form to the webhook, test, list, delete.\nFolder 3 calls the WhatsApp connector directly, to check the token, template and phone without going through server.js.\n\nSet collection variables first (Collection → Variables). hmac_secret must match SNAP_HMAC_SECRET. Set test_phone to your own number to receive the test WhatsApp. Put wa_token only in the Current value column (never the Initial value) so it is never synced or exported. Never share client_secret, refresh_token, hmac_secret or wa_token.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -15,7 +15,12 @@
     { "key": "access_token", "value": "hCgwKCjE3OTQxODYwMTASzgEwKF43uK5jRjBXlSbgtKVDT3NR4TNGE9vaTEMuuv7y6VxhOUQBIBjm7MHagja-L5GvFaYDCrJv8R2TTTmavQWzNMdrdxxRtnBPfs8Cb6_skUpPdVr6pbT6OuN3KaC5eFos6w6jV9HqE2lZTt04RHknAcp3XzNmFHFpRJvDpWhZlZRfwHGIxZaDFVSx3F0cVyp0ZXLmfHeJ2mkmpp7mWb-VQXju93pf_DW1Vqfk6qk3Iw4xrTsq0fzGJ7k7HcrGAILQ2qH-M2sa8Qazkk6v8A" },
     { "key": "refresh_token", "value": "hCgwKCjE3ODk5NTI0MDkSpQGjLc_yE1rTP9OhJLViq-mtWWH6-xcSKq0VfPeljqEwzOxwfP1G7B76Kwwb7aYftepQq-pALBjdnp_zgyUwv-iUsPjmDWmkURCGhvO7e27DhyQYHYJCZqHK9v13ORpI7VYz6pKDkyZTGzW_M2VHPzGzj0fE5xJp-hA9hejfkHepiU7Ka7BMaO0QSyXm5OueeXvBzU-uyRwvx0KN4Nm8hdY973IHsow" },
     { "key": "form_id", "value": "99a06c88-5af6-48ce-89d8-6f46bfbe4ea4" },
-    { "key": "integration_id", "value": "" }
+    { "key": "integration_id", "value": "" },
+    { "key": "test_phone", "value": "+966500000000" },
+    { "key": "wa_send_url", "value": "https://connector-g-prod.bab.net.sa/api/send_template" },
+    { "key": "wa_token", "value": "" },
+    { "key": "wa_template", "value": "masheed_lead_received" },
+    { "key": "wa_lang", "value": "ar" }
   ],
   "item": [
     {
@@ -68,7 +73,7 @@
                   "  ad_squad_name: 'Riyadh (test)',",
                   "  first_name: 'Test',",
                   "  last_name: 'Customer',",
-                  "  phone_number: '+966500000000',",
+                  "  phone_number: pm.collectionVariables.get('test_phone') || '+966500000000',",
                   "  custom_field_1: 'Buying',",
                   "  consent_1: true",
                   "};",
@@ -102,7 +107,7 @@
             ],
             "body": { "mode": "raw", "raw": "{{lead_body}}" },
             "url": "{{webhook_url}}",
-            "description": "Signed lead with consent_1: true. Expect {\"ok\":true} and a new row in leads.xlsx.\n\nWhatsApp status column: \"sent:…\" if WA_TOKEN + WA_PHONE_NUMBER_ID are set on the server; otherwise \"skipped: WhatsApp not configured\".\n\nhmac_secret must match SNAP_HMAC_SECRET. Sending the same lead_id twice is skipped as a duplicate."
+            "description": "Signed lead with consent_1: true and phone = {{test_phone}}. Expect {\"ok\":true} and a new row in leads.xlsx.\n\nWhatsApp status column: \"sent:…\" if WA_TOKEN is set on the server (a real WhatsApp goes to test_phone); \"failed:…\" if the connector rejects it; otherwise \"skipped: WhatsApp not configured\".\n\nhmac_secret must match SNAP_HMAC_SECRET. Sending the same lead_id twice is skipped as a duplicate."
           }
         },
         {
@@ -334,6 +339,54 @@
             "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
             "url": "https://adsapi.snapchat.com/v1/lead_gen/integrations/{{integration_id}}",
             "description": "Stops webhook events for the form. Use it to switch from webhook.site to the real server: delete, change webhook_url, then run step 2 again."
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 · WhatsApp connector (direct)",
+      "item": [
+        {
+          "name": "Send template to test_phone",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Same phone format server.js sends: digits only, 966 country code, no '+'",
+                  "let d = String(pm.collectionVariables.get('test_phone') || '').replace(/\\D/g, '');",
+                  "if (d.startsWith('00')) d = d.slice(2);",
+                  "if (d.startsWith('05') && d.length === 10) d = '966' + d.slice(1);",
+                  "if (d.startsWith('5') && d.length === 9) d = '966' + d;",
+                  "pm.variables.set('wa_phone', d);",
+                  "if (!pm.collectionVariables.get('wa_token')) console.warn('wa_token is empty: set its Current value first');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Connector accepted the message (2xx)', () => pm.expect(pm.response.code).to.be.within(200, 299));",
+                  "console.log('Connector response:', pm.response.text());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{wa_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{wa_phone}}\",\n  \"template_name\": \"{{wa_template}}\",\n  \"language\": \"{{wa_lang}}\",\n  \"components\": [\n    {\n      \"type\": \"body\",\n      \"parameters\": [\n        { \"type\": \"text\", \"text\": \"Test\" }\n      ]\n    }\n  ]\n}"
+            },
+            "url": "{{wa_send_url}}",
+            "description": "Sends the same request server.js sends after a consented lead. Sends a real WhatsApp to test_phone.\n\nUse it to confirm wa_token, wa_template and wa_lang work before testing the full webhook. Set the same values as WA_TOKEN / WA_TEMPLATE / WA_TEMPLATE_LANG in the server .env. The response is logged in the Postman console, which shows what the connector returns on success."
           }
         }
       ]

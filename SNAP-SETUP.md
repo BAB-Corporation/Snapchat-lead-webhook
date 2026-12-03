@@ -128,7 +128,7 @@ Do steps 5, 6, and 7 against the live `https` address. Then each new Masheed for
 | `webhook_url` | `http://localhost:3011/snap-leads` | `https://your-domain/snap-leads` |
 | Who sends leads | Postman folder 1 | Snap, automatically |
 
-WhatsApp stays off until `WA_TOKEN` and `WA_PHONE_NUMBER_ID` are set. Leads are still saved.
+WhatsApp stays off until `WA_TOKEN` is set. Leads are still saved.
 
 To point the form at a different address later, run **5 · Delete webhook**, change `webhook_url`, then run step 6 again. Only one webhook is allowed per form.
 

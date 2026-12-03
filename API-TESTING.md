@@ -43,7 +43,7 @@ npm start
 | `webhook_url` | `http://localhost:3011/snap-leads` |
 | `hmac_secret` | same as `SNAP_HMAC_SECRET` |
 
-Leave `WA_TOKEN` and `WA_PHONE_NUMBER_ID` empty unless you intend to send a real WhatsApp template.
+Leave `WA_TOKEN` empty unless you intend to send a real WhatsApp template.
 
 ## Run the suite
 
@@ -119,7 +119,7 @@ WhatsApp status is written after the `200`:
 
 | Server env | Consent | WhatsApp status |
 |------------|---------|-----------------|
-| `WA_TOKEN` or `WA_PHONE_NUMBER_ID` empty | either | `skipped: WhatsApp not configured` |
+| `WA_TOKEN` empty | either | `skipped: WhatsApp not configured` |
 | both set | `No` | `skipped: no consent` |
 | both set, phone cannot be normalized | `Yes` | `skipped: invalid phone` |
 | both set, Graph API accepts the template | `Yes` | `sent:<message id>` |

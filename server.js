@@ -24,20 +24,18 @@ const LEADS_XLSX = process.env.LEADS_XLSX || path.join(__dirname, "leads.xlsx");
 const SIGNATURE_HEADER = "signature";
 const TIMESTAMP_HEADER = "t";
 
-// WhatsApp Cloud API
-const WA_TOKEN = process.env.WA_TOKEN;                         // permanent access token
-const WA_PHONE_NUMBER_ID = process.env.WA_PHONE_NUMBER_ID;     // business phone number ID
+// WhatsApp sending connector
+const WA_TOKEN = process.env.WA_TOKEN;                         // connector Bearer token
+const WA_SEND_URL = process.env.WA_SEND_URL || "https://connector-g-prod.bab.net.sa/api/send_template";
 const WA_TEMPLATE = process.env.WA_TEMPLATE || "masheed_lead_received";
 const WA_TEMPLATE_LANG = process.env.WA_TEMPLATE_LANG || "ar";
-const WA_API_VERSION = process.env.WA_API_VERSION || "v21.0";
-const WA_API_BASE = process.env.WA_API_BASE || "https://graph.facebook.com";
-const WA_ENABLED = Boolean(WA_TOKEN && WA_PHONE_NUMBER_ID);
+const WA_ENABLED = Boolean(WA_TOKEN);
 
 if (!HMAC_SECRET) {
   console.error("Set SNAP_HMAC_SECRET before starting.");
   process.exit(1);
 }
-if (!WA_ENABLED) console.warn("WhatsApp is OFF (set WA_TOKEN and WA_PHONE_NUMBER_ID to turn it on).");
+if (!WA_ENABLED) console.warn("WhatsApp is OFF (set WA_TOKEN to turn it on).");
 
 // Ensure the Excel directory exists (needed when LEADS_XLSX is under a Docker volume)
 fs.mkdirSync(path.dirname(LEADS_XLSX), { recursive: true });
@@ -162,23 +160,23 @@ async function sendWhatsApp(lead) {
   const to = toWhatsAppNumber(lead.phone);
   if (!to) return "skipped: invalid phone";
 
-  const res = await fetch(`${WA_API_BASE}/${WA_API_VERSION}/${WA_PHONE_NUMBER_ID}/messages`, {
+  const res = await fetch(WA_SEND_URL, {
     method: "POST",
     headers: { Authorization: `Bearer ${WA_TOKEN}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      messaging_product: "whatsapp",
-      to,
-      type: "template",
-      template: {
-        name: WA_TEMPLATE,
-        language: { code: WA_TEMPLATE_LANG },
-        components: [{ type: "body", parameters: [{ type: "text", text: lead.first_name || "عميلنا" }] }],
-      },
+      phone: to,
+      template_name: WA_TEMPLATE,
+      language: WA_TEMPLATE_LANG,
+      components: [{ type: "body", parameters: [{ type: "text", text: lead.first_name || "عميلنا" }] }],
     }),
+    signal: AbortSignal.timeout(15000),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) return `failed: ${data?.error?.message || res.status}`;
-  return `sent: ${data?.messages?.[0]?.id || "ok"}`;
+  if (!res.ok) {
+    const err = data?.message || data?.error?.message || data?.error || res.status;
+    return `failed: ${typeof err === "string" ? err : JSON.stringify(err)}`;
+  }
+  return `sent: ${data?.message_id || data?.id || data?.messages?.[0]?.id || "ok"}`;
 }
 
 // Normalize path: drop query string and trailing slash (nginx may redirect /snap-leads → /snap-leads/)

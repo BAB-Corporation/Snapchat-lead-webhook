@@ -57,13 +57,15 @@ If Snap’s real test lead uses different header names, change `SIGNATURE_HEADER
 
 A message is sent only when all of these are true:
 
-1. `WA_TOKEN` and `WA_PHONE_NUMBER_ID` are set (otherwise WhatsApp stays OFF)
+1. `WA_TOKEN` is set (otherwise WhatsApp stays OFF)
 2. Lead `consent_1` is true → stored as Consent `Yes`
 3. Phone normalizes to digits with country code (Saudi `05…` / `5…` → `966…`)
 
 Default template: `masheed_lead_received` (language `ar`), body parameter = first name (fallback `عميلنا`).
 
-WhatsApp runs **after** the HTTP `200`, so Snap never waits on Meta.
+WhatsApp runs **after** the HTTP `200`, so Snap never waits on the WhatsApp connector.
+
+Messages go through the connector at `WA_SEND_URL` (`POST /api/send_template`, Bearer `WA_TOKEN`, body `{ phone, template_name, language, components }`).
 
 ---
 
@@ -102,12 +104,10 @@ WhatsApp status examples: `pending`, `sent: …`, `skipped: no consent`, `skippe
 | `SNAP_HMAC_SECRET` | **yes** | — | `hmacSecret` from Snap when the webhook is created |
 | `PORT` | no | `3011` | Listen port |
 | `LEADS_XLSX` | no | `./leads.xlsx` | Path to Excel file (Docker writes `./data/leads.xlsx` on this PC) |
-| `WA_TOKEN` | for WA | empty | WhatsApp Cloud API permanent token |
-| `WA_PHONE_NUMBER_ID` | for WA | empty | Meta business phone number ID |
+| `WA_TOKEN` | for WA | empty | Bearer token for the WhatsApp connector |
+| `WA_SEND_URL` | no | `https://connector-g-prod.bab.net.sa/api/send_template` | Connector send-template endpoint |
 | `WA_TEMPLATE` | no | `masheed_lead_received` | Approved template name |
 | `WA_TEMPLATE_LANG` | no | `ar` | Template language code |
-| `WA_API_VERSION` | no | `v21.0` | Graph API version |
-| `WA_API_BASE` | no | `https://graph.facebook.com` | Graph API base URL |
 
 ```powershell
 copy .env.example .env
