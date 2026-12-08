@@ -24,7 +24,8 @@ const TIMESTAMP_HEADER = "t";
 // WhatsApp sending connector
 const WA_TOKEN = process.env.WA_TOKEN;                         // connector Bearer token
 const WA_SEND_URL = process.env.WA_SEND_URL || "https://connector-g-prod.bab.net.sa/api/send_template";
-const WA_TEMPLATE = process.env.WA_TEMPLATE || "masheed_lead_received";
+const WA_TEMPLATE = process.env.WA_TEMPLATE || "mashed_10";   // fixed text, no variables
+const WA_LANGUAGE = process.env.WA_LANGUAGE || "ar";           // required by the connector
 const WA_ENABLED = Boolean(WA_TOKEN);
 
 // Sales team alert: comma-separated numbers, e.g. 9665XXXXXXXX,9665YYYYYYYY
@@ -85,6 +86,13 @@ function acceptLead(p) {
 }
 
 // ---------- WhatsApp ----------
+// Readable reason from the connector ({errorMsg}) or from Meta ({error: {message, error_data}})
+function waError(res, data) {
+  const err = data?.error?.error_data?.details || data?.error?.message || data?.errorMsg || data?.message || data?.error;
+  if (!err) return String(res.status);
+  return `${res.status} ${typeof err === "string" ? err : JSON.stringify(err)}`;
+}
+
 async function sendWhatsApp(lead) {
   if (!WA_ENABLED) return "skipped: WhatsApp not configured";
   if (lead.consent !== "Yes") return "skipped: no consent";
@@ -97,15 +105,13 @@ async function sendWhatsApp(lead) {
     body: JSON.stringify({
       phone: to,
       template_name: WA_TEMPLATE,
-      components: [{ type: "body", parameters: [{ type: "text", text: lead.first_name || "عميلنا" }] }],
+      language: WA_LANGUAGE,
+      components: [],   // must match the template: mashed_10 has no variables
     }),
     signal: AbortSignal.timeout(15000),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = data?.message || data?.error?.message || data?.error || res.status;
-    return `failed: ${typeof err === "string" ? err : JSON.stringify(err)}`;
-  }
+  if (!res.ok) return `failed: ${waError(res, data)}`;
   return `sent: ${data?.message_id || data?.id || data?.messages?.[0]?.id || "ok"}`;
 }
 
@@ -128,11 +134,13 @@ async function sendTeamAlert(lead) {
         body: JSON.stringify({
           phone: to,
           template_name: WA_TEAM_TEMPLATE,
+          language: WA_LANGUAGE,
           components: [{ type: "body", parameters }],
         }),
         signal: AbortSignal.timeout(15000),
       });
-      results.push(`${to.slice(-4)}:${res.ok ? "sent" : "failed " + res.status}`);
+      const data = await res.json().catch(() => ({}));
+      results.push(`${to.slice(-4)}:${res.ok ? "sent" : "failed " + waError(res, data)}`);
     } catch (e) {
       results.push(`${to.slice(-4)}:failed ${e.message}`);
     }
