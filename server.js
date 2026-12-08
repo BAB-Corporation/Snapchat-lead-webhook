@@ -3,10 +3,9 @@
 // 2. Verifies Snap's HMAC signature
 // 3. Skips duplicate lead_ids
 // 4. Sends the customer a WhatsApp confirmation (approved template, only if they consented)
-// 5. Sends the sales team a WhatsApp alert for every new lead (name, phone, interest, ad set)
-//    and writes both results to the log
+//    and writes the result to the log
 //
-// Leads are NOT stored: the team alert is the only copy besides Snapchat's own.
+// Leads are NOT stored: Snapchat Ads Manager has the only copy.
 // Node.js 18+, no packages needed.
 
 const http = require("http");
@@ -27,10 +26,6 @@ const WA_SEND_URL = process.env.WA_SEND_URL || "https://connector-g-prod.bab.net
 const WA_TEMPLATE = process.env.WA_TEMPLATE || "mashed_10";   // fixed text, no variables
 const WA_LANGUAGE = process.env.WA_LANGUAGE || "ar";           // required by the connector
 const WA_ENABLED = Boolean(WA_TOKEN);
-
-// Sales team alert: comma-separated numbers, e.g. 9665XXXXXXXX,9665YYYYYYYY
-const WA_TEAM_TEMPLATE = process.env.WA_TEAM_TEMPLATE || "masheed_new_lead";
-const TEAM_NUMBERS_RAW = process.env.WA_TEAM_NUMBERS || "";
 
 if (!HMAC_SECRET) {
   console.error("Set SNAP_HMAC_SECRET before starting.");
@@ -59,9 +54,6 @@ function toWhatsAppNumber(phone) {
   return d.length >= 11 ? d : "";
 }
 
-const TEAM_NUMBERS = TEAM_NUMBERS_RAW.split(",").map((s) => toWhatsAppNumber(s.trim())).filter(Boolean);
-if (WA_ENABLED && TEAM_NUMBERS.length === 0) console.warn("Team WhatsApp alerts are OFF (set WA_TEAM_NUMBERS).");
-
 // ---------- leads ----------
 const MAX_SEEN = 10000;
 const seen = new Set();                      // recent lead_ids, in memory: cleared on restart
@@ -74,10 +66,7 @@ function acceptLead(p) {
   if (seen.size > MAX_SEEN) seen.delete(seen.values().next().value);   // drop the oldest
   return {
     lead_id: id,
-    first_name: p.first_name || "",
-    last_name: p.last_name || "",
     phone: p.phone_number || "",
-    interest: p.custom_field_1 || "",
     consent: p.consent_1 === true || p.consent_1 === "true" ? "Yes" : "No",
     campaign: p.campaign_name || "",
     ad: p.ad_name || "",
@@ -113,39 +102,6 @@ async function sendWhatsApp(lead) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) return `failed: ${waError(res, data)}`;
   return `sent: ${data?.message_id || data?.id || data?.messages?.[0]?.id || "ok"}`;
-}
-
-// Sales team alert. The template must be approved with exactly 4 body variables:
-// {{1}} customer name, {{2}} phone, {{3}} interest, {{4}} ad set (or ad)
-async function sendTeamAlert(lead) {
-  if (!WA_ENABLED) return "skipped: WhatsApp not configured";
-  if (TEAM_NUMBERS.length === 0) return "skipped: no team numbers";
-
-  const name = `${lead.first_name} ${lead.last_name}`.trim() || "-";
-  const parameters = [name, lead.phone || "-", lead.interest || "-", lead.ad_set || lead.ad || "-"]
-    .map((text) => ({ type: "text", text: String(text).slice(0, 200) }));
-
-  const results = [];
-  for (const to of TEAM_NUMBERS) {
-    try {
-      const res = await fetch(WA_SEND_URL, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${WA_TOKEN}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          phone: to,
-          template_name: WA_TEAM_TEMPLATE,
-          language: WA_LANGUAGE,
-          components: [{ type: "body", parameters }],
-        }),
-        signal: AbortSignal.timeout(15000),
-      });
-      const data = await res.json().catch(() => ({}));
-      results.push(`${to.slice(-4)}:${res.ok ? "sent" : "failed " + waError(res, data)}`);
-    } catch (e) {
-      results.push(`${to.slice(-4)}:failed ${e.message}`);
-    }
-  }
-  return results.join(" ");
 }
 
 // Normalize path: drop query string and trailing slash (nginx may redirect /snap-leads → /snap-leads/)
@@ -192,9 +148,7 @@ const server = http.createServer((req, res) => {
     console.log(`Received lead ${lead.lead_id} (${lead.campaign || "no campaign"} / ${lead.ad_set || lead.ad || "no ad"})`);
 
     // WhatsApp after replying, so Snap never waits on it
-    const customer = await sendWhatsApp(lead).catch((e) => `failed: ${e.message}`);
-    const team = await sendTeamAlert(lead).catch((e) => `failed: ${e.message}`);
-    const status = `customer ${customer} | team ${team}`;
+    const status = await sendWhatsApp(lead).catch((e) => `failed: ${e.message}`);
     console.log(`WhatsApp for ${lead.lead_id}: ${status}`);
   });
 });

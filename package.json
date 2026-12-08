@@ -1,7 +1,7 @@
 {
   "name": "masheed-snap-webhook",
   "version": "2.0.0",
-  "description": "Snapchat lead webhook: verify, WhatsApp confirmation to the customer, WhatsApp alert to the sales team",
+  "description": "Snapchat lead webhook: verify, WhatsApp confirmation to the customer",
   "main": "server.js",
   "scripts": { "start": "node server.js" },
   "engines": { "node": ">=18" }
