@@ -1,12 +1,12 @@
 {
   "info": {
     "name": "Masheed × LeapAI — Snapchat lead webhook (v2)",
-    "description": "v2 flow: Snap (or this collection) POSTs a signed lead → server verifies HMAC → saves a row to leads.xlsx → sends WhatsApp template through the WhatsApp connector (connector-g-prod.bab.net.sa /api/send_template) if the lead consented and WA_TOKEN is set in the server .env.\n\nFolder 1 simulates Snapchat against local server.js.\nFolder 2 runs the real Snap Marketing API setup: get a token, connect the Masheed form to the webhook, test, list, delete.\nFolder 3 calls the WhatsApp connector directly, to check the token, template and phone without going through server.js.\n\nSet collection variables first (Collection → Variables). hmac_secret must match SNAP_HMAC_SECRET. Set test_phone to your own number to receive the test WhatsApp. Put wa_token only in the Current value column (never the Initial value) so it is never synced or exported. Never share client_secret, refresh_token, hmac_secret or wa_token.",
+    "description": "v2 flow: Snap (or this collection) POSTs a signed lead → server verifies HMAC → saves a row to leads.xlsx → sends WhatsApp template through the WhatsApp connector (connector-g-prod.bab.net.sa /api/send_template) if the lead consented and WA_TOKEN is set in the server .env.\n\nFolder 1 simulates Snapchat against webhook_url (the live server by default).\nFolder 2 runs the real Snap Marketing API setup: get a token, connect the Masheed form to the webhook, test, list, delete.\nFolder 3 calls the WhatsApp connector directly, to check the token, template and phone without going through server.js.\n\nSet collection variables first (Collection → Variables). hmac_secret must match SNAP_HMAC_SECRET. Set test_phone to your own number to receive the test WhatsApp. Put wa_token only in the Current value column (never the Initial value) so it is never synced or exported. Never share client_secret, refresh_token, hmac_secret or wa_token.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "webhook_url", "value": "http://localhost:3011/snap-leads" },
-    { "key": "health_url", "value": "http://localhost:3011/snap-leads/health" },
+    { "key": "webhook_url", "value": "https://leapai-webhook.bab.solutions/snap-leads/" },
+    { "key": "health_url", "value": "https://leapai-webhook.bab.solutions/snap-leads/health" },
     { "key": "hmac_secret", "value": "test_hmac_secret" },
     { "key": "client_id", "value": "e0f22091-908e-49aa-9722-15833d7c50b5" },
     { "key": "client_secret", "value": "67099cf429cd4910323f" },
@@ -78,7 +78,9 @@
                   "};",
                   "const body = JSON.stringify(lead);",
                   "const t = String(Date.now());",
-                  "const sig = CryptoJS.HmacSHA256(t + '.' + body, pm.collectionVariables.get('hmac_secret')).toString(CryptoJS.enc.Hex);",
+                  "const secret = String(pm.variables.get('hmac_secret') || '').trim();",
+                  "if (!secret || secret === 'test_hmac_secret') console.warn('hmac_secret is empty or the test value: select the Snap local environment');",
+                  "const sig = CryptoJS.HmacSHA256(t + '.' + body, secret).toString(CryptoJS.enc.Hex);",
                   "pm.variables.set('lead_body', body);",
                   "pm.variables.set('sig_t', t);",
                   "pm.variables.set('sig', sig);",
@@ -138,7 +140,9 @@
                   "};",
                   "const body = JSON.stringify(lead);",
                   "const t = String(Date.now());",
-                  "const sig = CryptoJS.HmacSHA256(t + '.' + body, pm.collectionVariables.get('hmac_secret')).toString(CryptoJS.enc.Hex);",
+                  "const secret = String(pm.variables.get('hmac_secret') || '').trim();",
+                  "if (!secret || secret === 'test_hmac_secret') console.warn('hmac_secret is empty or the test value: select the Snap local environment');",
+                  "const sig = CryptoJS.HmacSHA256(t + '.' + body, secret).toString(CryptoJS.enc.Hex);",
                   "pm.variables.set('lead_body', body);",
                   "pm.variables.set('sig_t', t);",
                   "pm.variables.set('sig', sig);",
@@ -228,8 +232,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "const j = pm.response.json();",
-                  "if (j.access_token) pm.collectionVariables.set('access_token', j.access_token);",
-                  "if (j.refresh_token) pm.collectionVariables.set('refresh_token', j.refresh_token);",
+                  "if (j.access_token) { pm.collectionVariables.set('access_token', j.access_token); if (pm.environment.has('access_token')) pm.environment.set('access_token', j.access_token); }",
+                  "if (j.refresh_token) { pm.collectionVariables.set('refresh_token', j.refresh_token); if (pm.environment.has('refresh_token')) pm.environment.set('refresh_token', j.refresh_token); }",
                   "pm.test('Got access token', () => pm.expect(j.access_token).to.be.a('string'));"
                 ]
               }
@@ -260,8 +264,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "const j = pm.response.json();",
-                  "if (j.access_token) pm.collectionVariables.set('access_token', j.access_token);",
-                  "if (j.refresh_token) pm.collectionVariables.set('refresh_token', j.refresh_token);"
+                  "if (j.access_token) { pm.collectionVariables.set('access_token', j.access_token); if (pm.environment.has('access_token')) pm.environment.set('access_token', j.access_token); }",
+                  "if (j.refresh_token) { pm.collectionVariables.set('refresh_token', j.refresh_token); if (pm.environment.has('refresh_token')) pm.environment.set('refresh_token', j.refresh_token); }"
                 ]
               }
             }
@@ -296,7 +300,7 @@
                   "const id = find(j, 'integrationId') || find(j, 'integration_id') || find(j, 'id');",
                   "const secret = find(j, 'hmacSecret') || find(j, 'hmac_secret');",
                   "if (id) pm.collectionVariables.set('integration_id', id);",
-                  "if (secret) pm.collectionVariables.set('hmac_secret', secret);",
+                  "if (secret) { pm.collectionVariables.set('hmac_secret', secret); if (pm.environment.has('hmac_secret')) pm.environment.set('hmac_secret', secret); }",
                   "pm.test('Webhook created', () => pm.expect(pm.response.code).to.be.within(200, 299));",
                   "console.log('integration_id:', id, ' hmacSecret saved:', !!secret);"
                 ]

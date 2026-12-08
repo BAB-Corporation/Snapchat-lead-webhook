@@ -3,20 +3,14 @@ FROM node:20-alpine
 WORKDIR /app
 
 # Non-root user for runtime
-RUN addgroup -S app && adduser -S app -G app \
-  && mkdir -p /app/data \
-  && chown -R app:app /app
+RUN addgroup -S app && adduser -S app -G app
 
-COPY package.json ./
-RUN npm install --omit=dev && chown -R app:app /app/node_modules
+COPY --chown=app:app package.json server.js ./
 
-COPY --chown=app:app server.js ./
+ENV PORT=3011 \
+    NODE_ENV=production
 
-ENV PORT=3011  \
-    NODE_ENV=production \
-    LEADS_XLSX=/app/data/leads.xlsx
-
-EXPOSE 3011 
+EXPOSE 3011
 
 USER app
 

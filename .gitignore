@@ -4,3 +4,4 @@ data/
 .env
 snap.local.postman_environment.json
 node_modules/
+*.local.postman_collection.json

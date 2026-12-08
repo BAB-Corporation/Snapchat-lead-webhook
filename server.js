@@ -2,24 +2,20 @@
 // 1. Receives each lead from the Snapchat Lead Generation form
 // 2. Verifies Snap's HMAC signature
 // 3. Skips duplicate lead_ids
-// 4. Adds the lead as a row in an Excel file (leads.xlsx)
-// 5. Sends the customer a WhatsApp confirmation (approved template, only if they consented)
-// 6. Sends the sales team a WhatsApp alert for every new lead (name, phone, interest, ad set)
-//    and writes both results in the row's "WhatsApp status" column
+// 4. Sends the customer a WhatsApp confirmation (approved template, only if they consented)
+// 5. Sends the sales team a WhatsApp alert for every new lead (name, phone, interest, ad set)
+//    and writes both results to the log
 //
-// Node.js 18+ and one package:  npm install exceljs
+// Leads are NOT stored: the team alert is the only copy besides Snapchat's own.
+// Node.js 18+, no packages needed.
 
 const http = require("http");
 const crypto = require("crypto");
-const fs = require("fs");
-const path = require("path");
-const ExcelJS = require("exceljs");
 
 // ---------- settings (from environment / .env) ----------
 const PORT = process.env.PORT || 3011;
 const WEBHOOK_PATH = "/snap-leads";
 const HMAC_SECRET = process.env.SNAP_HMAC_SECRET;
-const LEADS_XLSX = process.env.LEADS_XLSX || path.join(__dirname, "leads.xlsx");
 
 // Header names Snap uses for the signature and timestamp — confirm with Snap's test lead.
 const SIGNATURE_HEADER = "signature";
@@ -41,9 +37,6 @@ if (!HMAC_SECRET) {
 }
 if (!WA_ENABLED) console.warn("WhatsApp is OFF (set WA_TOKEN to turn it on).");
 
-// Ensure the Excel directory exists (needed when LEADS_XLSX is under a Docker volume)
-fs.mkdirSync(path.dirname(LEADS_XLSX), { recursive: true });
-
 // ---------- signature check ----------
 function isFromSnap(rawBody, headers) {
   const signature = String(headers[SIGNATURE_HEADER] || "");
@@ -54,12 +47,6 @@ function isFromSnap(rawBody, headers) {
   const a = Buffer.from(expected, "utf8");
   const b = Buffer.from(signature.trim().toLowerCase(), "utf8");
   return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
-
-function toIso(createTime) {
-  if (createTime == null) return new Date().toISOString();
-  const n = Number(createTime);
-  return Number.isFinite(n) ? new Date(n).toISOString() : new Date(createTime).toISOString();
 }
 
 // Saudi numbers to WhatsApp format: digits only, country code, no "+" (e.g. 9665XXXXXXXX)
@@ -74,92 +61,27 @@ function toWhatsAppNumber(phone) {
 const TEAM_NUMBERS = TEAM_NUMBERS_RAW.split(",").map((s) => toWhatsAppNumber(s.trim())).filter(Boolean);
 if (WA_ENABLED && TEAM_NUMBERS.length === 0) console.warn("Team WhatsApp alerts are OFF (set WA_TEAM_NUMBERS).");
 
-// ---------- Excel storage ----------
-const COLUMNS = [
-  { header: "Lead ID", key: "lead_id", width: 24 },
-  { header: "Received at", key: "received_at", width: 22 },
-  { header: "Created at", key: "created_at", width: 22 },
-  { header: "First name", key: "first_name", width: 16 },
-  { header: "Last name", key: "last_name", width: 16 },
-  { header: "Phone", key: "phone", width: 18 },
-  { header: "Interest", key: "interest", width: 16 },
-  { header: "Consent", key: "consent", width: 10 },
-  { header: "Campaign", key: "campaign", width: 28 },
-  { header: "Ad", key: "ad", width: 24 },
-  { header: "Form ID", key: "form_id", width: 22 },
-  { header: "Source", key: "source", width: 18 },
-  { header: "WhatsApp status", key: "wa_status", width: 30 },
-  { header: "Ad set", key: "ad_set", width: 32 },   // added at the end so older files keep their columns
-];
+// ---------- leads ----------
+const MAX_SEEN = 10000;
+const seen = new Set();                      // recent lead_ids, in memory: cleared on restart
 
-let queue = Promise.resolve();               // one Excel write at a time
-const runExclusive = (fn) => (queue = queue.then(fn, fn));
-
-async function openWorkbook() {
-  const wb = new ExcelJS.Workbook();
-  if (fs.existsSync(LEADS_XLSX)) {
-    await wb.xlsx.readFile(LEADS_XLSX);
-  }
-  let ws = wb.getWorksheet("Leads");
-  if (!ws) {
-    ws = wb.addWorksheet("Leads", { views: [{ state: "frozen", ySplit: 1 }] });
-    ws.columns = COLUMNS;
-    ws.getRow(1).font = { bold: true };
-  } else {
-    ws.columns = COLUMNS; // re-attach keys after reading
-  }
-  return { wb, ws };
-}
-
-async function saveWorkbook(wb) {
-  const tmp = LEADS_XLSX + ".tmp";
-  await wb.xlsx.writeFile(tmp);
-  fs.renameSync(tmp, LEADS_XLSX);            // fails if the file is open in Excel on Windows
-}
-
-const seen = new Set();
-async function loadSeen() {
-  if (!fs.existsSync(LEADS_XLSX)) return;
-  const { ws } = await openWorkbook();
-  ws.eachRow((row, n) => { if (n > 1) seen.add(String(row.getCell(1).value)); });
-}
-
-function addLead(p) {
-  return runExclusive(async () => {
-    const id = String(p.lead_id);
-    if (seen.has(id)) return null;
-    const lead = {
-      lead_id: id,
-      received_at: new Date().toISOString(),
-      created_at: toIso(p.create_time),
-      first_name: p.first_name || "",
-      last_name: p.last_name || "",
-      phone: p.phone_number || "",
-      interest: p.custom_field_1 || "",
-      consent: p.consent_1 === true || p.consent_1 === "true" ? "Yes" : "No",
-      campaign: p.campaign_name || "",
-      ad: p.ad_name || "",
-      ad_set: p.ad_squad_name || "",
-      form_id: p.form_id || "",
-      source: "snapchat_lead_ad",
-      wa_status: "pending",
-    };
-    const { wb, ws } = await openWorkbook();
-    ws.addRow(lead);
-    await saveWorkbook(wb);
-    seen.add(id);
-    return lead;
-  });
-}
-
-function setWhatsAppStatus(leadId, status) {
-  return runExclusive(async () => {
-    const { wb, ws } = await openWorkbook();
-    ws.eachRow((row, n) => {
-      if (n > 1 && String(row.getCell(1).value) === leadId) row.getCell("wa_status").value = status;
-    });
-    await saveWorkbook(wb);
-  });
+// Returns the lead, or null if this lead_id was already handled
+function acceptLead(p) {
+  const id = String(p.lead_id);
+  if (seen.has(id)) return null;
+  seen.add(id);
+  if (seen.size > MAX_SEEN) seen.delete(seen.values().next().value);   // drop the oldest
+  return {
+    lead_id: id,
+    first_name: p.first_name || "",
+    last_name: p.last_name || "",
+    phone: p.phone_number || "",
+    interest: p.custom_field_1 || "",
+    consent: p.consent_1 === true || p.consent_1 === "true" ? "Yes" : "No",
+    campaign: p.campaign_name || "",
+    ad: p.ad_name || "",
+    ad_set: p.ad_squad_name || "",
+  };
 }
 
 // ---------- WhatsApp ----------
@@ -251,28 +173,24 @@ const server = http.createServer((req, res) => {
       res.writeHead(400).end("bad json");
       return;
     }
-    let lead;
-    try {
-      lead = await addLead(payload);
-    } catch (e) {
-      console.error("Could not write Excel file (is it open in Excel?):", e.message);
-      res.writeHead(500).end("storage error");   // Snap can retry
+    if (!payload || payload.lead_id == null) {
+      res.writeHead(400).end("missing lead_id");
       return;
     }
+    const lead = acceptLead(payload);
     res.writeHead(200, { "Content-Type": "application/json" }).end('{"ok":true}');
 
     if (!lead) { console.log(`Duplicate lead ${payload.lead_id}`); return; }
-    console.log(`Saved lead ${lead.lead_id} (${lead.campaign || "no campaign"} / ${lead.ad_set || lead.ad || "no ad"})`);
+    console.log(`Received lead ${lead.lead_id} (${lead.campaign || "no campaign"} / ${lead.ad_set || lead.ad || "no ad"})`);
 
     // WhatsApp after replying, so Snap never waits on it
     const customer = await sendWhatsApp(lead).catch((e) => `failed: ${e.message}`);
     const team = await sendTeamAlert(lead).catch((e) => `failed: ${e.message}`);
     const status = `customer ${customer} | team ${team}`;
     console.log(`WhatsApp for ${lead.lead_id}: ${status}`);
-    await setWhatsAppStatus(lead.lead_id, status).catch((e) => console.error("Status update failed:", e.message));
   });
 });
 
-loadSeen().then(() => server.listen(PORT, () => {
-  console.log(`Listening on :${PORT}${WEBHOOK_PATH}  →  ${LEADS_XLSX}`);
-}));
+server.listen(PORT, () => {
+  console.log(`Listening on :${PORT}${WEBHOOK_PATH}`);
+});
