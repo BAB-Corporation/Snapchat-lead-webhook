@@ -313,7 +313,7 @@
               { "key": "Authorization", "value": "Bearer {{access_token}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"form_id\": \"{{form_id}}\",\n  \"webhook_url\": \"{{webhook_url}}\"\n}" },
+            "body": { "mode": "raw", "raw": "{\n  \"webhook_integrations\": [\n    {\n      \"form_id\": \"{{form_id}}\",\n      \"webhook_url\": \"{{webhook_url}}\"\n    }\n  ]\n}" },
             "url": "https://adsapi.snapchat.com/v1/lead_gen/integrations/public_webhook",
             "description": "Connects the Masheed lead form to {{webhook_url}}. Saves integration_id and the real hmac_secret into the collection variables."
           }
