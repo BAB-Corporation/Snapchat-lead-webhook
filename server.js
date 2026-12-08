@@ -2,7 +2,8 @@
 // 1. Receives each lead from the Snapchat Lead Generation form
 // 2. Verifies Snap's HMAC signature
 // 3. Skips duplicate lead_ids
-// 4. Sends the customer a WhatsApp confirmation (approved template, only if they consented)
+// 4. Sends the customer a WhatsApp confirmation (approved template), unless they
+//    declined a consent box. Forms without a consent box are messaged too.
 //    and writes the result to the log
 //
 // Leads are NOT stored: Snapchat Ads Manager has the only copy.
@@ -58,6 +59,11 @@ function toWhatsAppNumber(phone) {
 const MAX_SEEN = 10000;
 const seen = new Set();                      // recent lead_ids, in memory: cleared on restart
 
+// True only if the form had a consent box and the person did not tick it
+function declinedConsent(value) {
+  return ["false", "0", "no"].includes(String(value ?? "").trim().toLowerCase());
+}
+
 // Returns the lead, or null if this lead_id was already handled
 function acceptLead(p) {
   const id = String(p.lead_id);
@@ -67,7 +73,7 @@ function acceptLead(p) {
   return {
     lead_id: id,
     phone: p.phone_number || "",
-    consent: p.consent_1 === true || p.consent_1 === "true" ? "Yes" : "No",
+    declined: declinedConsent(p.consent_1),
     campaign: p.campaign_name || "",
     ad: p.ad_name || "",
     ad_set: p.ad_squad_name || "",
@@ -84,7 +90,7 @@ function waError(res, data) {
 
 async function sendWhatsApp(lead) {
   if (!WA_ENABLED) return "skipped: WhatsApp not configured";
-  if (lead.consent !== "Yes") return "skipped: no consent";
+  if (lead.declined) return "skipped: consent declined";
   const to = toWhatsAppNumber(lead.phone);
   if (!to) return "skipped: invalid phone";
 
