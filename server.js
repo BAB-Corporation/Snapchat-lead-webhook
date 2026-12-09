@@ -24,7 +24,7 @@ const TIMESTAMP_HEADER = "t";
 // WhatsApp sending connector
 const WA_TOKEN = process.env.WA_TOKEN;                         // connector Bearer token
 const WA_SEND_URL = process.env.WA_SEND_URL || "https://connector-g-prod.bab.net.sa/api/send_template";
-const WA_TEMPLATE = process.env.WA_TEMPLATE || "mashed_10";   // fixed text, no variables
+const WA_TEMPLATE = process.env.WA_TEMPLATE || "inters_with_masheed";   // fixed text, no variables
 const WA_LANGUAGE = process.env.WA_LANGUAGE || "ar";           // required by the connector
 const WA_ENABLED = Boolean(WA_TOKEN);
 
