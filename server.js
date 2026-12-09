@@ -28,9 +28,6 @@ const WA_TEMPLATE = process.env.WA_TEMPLATE || "inters_with_masheed";   // fixed
 const WA_LANGUAGE = process.env.WA_LANGUAGE || "ar";           // required by the connector
 const WA_ENABLED = Boolean(WA_TOKEN);
 
-// Snap's "send test lead" button uses a fake phone: send its WhatsApp here instead (empty = off)
-const TEST_PHONE = process.env.WA_TEST_PHONE || "";
-
 if (!HMAC_SECRET) {
   console.error("Set SNAP_HMAC_SECRET before starting.");
   process.exit(1);
@@ -67,19 +64,9 @@ function declinedConsent(value) {
   return ["false", "0", "no"].includes(String(value ?? "").trim().toLowerCase());
 }
 
-// Snap's "send test lead" button: fixed sample data and the same lead_id every time
-function isSnapTestLead(p) {
-  return p.campaign_name === "Snap Test Campaign Name" || p.first_name === "Sample Lead First Name";
-}
-
 // Returns the lead, or null if this lead_id was already handled
 function acceptLead(p) {
   const id = String(p.lead_id);
-  if (isSnapTestLead(p)) {
-    // never a duplicate, so the test can be repeated
-    return { lead_id: id, phone: TEST_PHONE, declined: false, test: true,
-             campaign: p.campaign_name || "", ad: p.ad_name || "", ad_set: p.ad_squad_name || "" };
-  }
   if (seen.has(id)) return null;
   seen.add(id);
   if (seen.size > MAX_SEEN) seen.delete(seen.values().next().value);   // drop the oldest
@@ -164,7 +151,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { "Content-Type": "application/json" }).end('{"ok":true}');
 
     if (!lead) { console.log(`Duplicate lead ${payload.lead_id}`); return; }
-    console.log(`Received ${lead.test ? "Snap TEST " : ""}lead ${lead.lead_id} (${lead.campaign || "no campaign"} / ${lead.ad_set || lead.ad || "no ad"})`);
+    console.log(`Received lead ${lead.lead_id} (${lead.campaign || "no campaign"} / ${lead.ad_set || lead.ad || "no ad"})`);
 
     // WhatsApp after replying, so Snap never waits on it
     const status = await sendWhatsApp(lead).catch((e) => `failed: ${e.message}`);
