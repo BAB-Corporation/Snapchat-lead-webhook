@@ -3,12 +3,14 @@ FROM node:20-alpine
 WORKDIR /app
 
 # Non-root user for runtime
-RUN addgroup -S app && adduser -S app -G app
+RUN addgroup -S app && adduser -S app -G app \
+  && mkdir -p /app/data && chown app:app /app/data
 
 COPY --chown=app:app package.json server.js ./
 
 ENV PORT=3011 \
-    NODE_ENV=production
+    NODE_ENV=production \
+    ODOO_PENDING_FILE=/app/data/odoo-pending.json
 
 EXPOSE 3011
 

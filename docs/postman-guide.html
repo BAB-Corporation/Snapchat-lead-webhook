@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Masheed Snapchat Lead Webhook: Postman Guide</title>
+<!-- Source of Masheed-Postman-Guide.pdf. Rebuild with Edge:
+     msedge --headless=new --no-pdf-header-footer --print-to-pdf=Masheed-Postman-Guide.pdf docs/postman-guide.html -->
+<style>
+  @page { size: A4; margin: 16mm 15mm 18mm 15mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #1f2328; font-size: 10.5pt; line-height: 1.45; margin: 0; }
+  h1 { font-size: 21pt; margin: 0 0 4px; color: #2b2d2a; }
+  .sub { color: #57606a; margin: 0 0 14px; font-size: 10.5pt; }
+  h2 { font-size: 14pt; margin: 20px 0 8px; padding-bottom: 4px; border-bottom: 2px solid #2b2d2a; color: #2b2d2a; page-break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 14px 0 4px; color: #2b2d2a; page-break-after: avoid; }
+  p { margin: 4px 0 8px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 9.5pt; page-break-inside: auto; }
+  tr { page-break-inside: avoid; }
+  th, td { border: 1px solid #d0d7de; padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: #f3f4f1; font-weight: 600; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 9pt; background: #f3f4f1; padding: 1px 4px; border-radius: 3px; }
+  pre { font-family: Consolas, "Courier New", monospace; font-size: 8.8pt; background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 4px; padding: 8px 10px; white-space: pre-wrap; word-break: break-all; margin: 6px 0 10px; page-break-inside: avoid; }
+  .flow { display: flex; align-items: stretch; gap: 6px; margin: 10px 0 12px; }
+  .flow div { flex: 1; border: 1px solid #2b2d2a; border-radius: 6px; padding: 8px; text-align: center; font-size: 9.5pt; }
+  .flow b { display: block; margin-bottom: 2px; }
+  .flow .arrow { flex: 0 0 18px; border: none; padding: 0; align-self: center; font-size: 14pt; }
+  .note { border-left: 4px solid #2b2d2a; background: #f3f4f1; padding: 7px 10px; margin: 8px 0 10px; page-break-inside: avoid; }
+  .warn { border-left: 4px solid #b42318; background: #fdf1f0; padding: 7px 10px; margin: 8px 0 10px; page-break-inside: avoid; }
+  .ar { direction: rtl; unicode-bidi: embed; font-family: Tahoma, Arial, sans-serif; }
+  ol, ul { margin: 4px 0 8px; padding-left: 20px; }
+  li { margin: 2px 0; }
+  .req { border: 1px solid #d0d7de; border-radius: 6px; padding: 8px 10px; margin: 8px 0; page-break-inside: avoid; }
+  .req .name { font-weight: 600; }
+  .m { display: inline-block; font-family: Consolas, monospace; font-size: 8.5pt; font-weight: 700; padding: 1px 5px; border-radius: 3px; color: #fff; background: #2b2d2a; margin-right: 6px; }
+  .pb { page-break-before: always; }
+</style>
+</head>
+<body>
+
+<h1>Masheed Snapchat Lead Webhook</h1>
+<p class="sub">Postman guide for <code>Masheed-Snap-Webhook.postman_collection.json</code> · December 2026</p>
+
+<h2>1. What the system does</h2>
+<p>When a customer fills in the lead form on a Masheed Snapchat ad, Snapchat sends the lead to our server. The server checks it really comes from Snapchat and creates the lead in <b>Odoo CRM</b> for the sales team.</p>
+<div class="flow">
+  <div><b>Snapchat ad</b>Customer submits the lead form</div>
+  <div class="arrow">→</div>
+  <div><b>Webhook server</b><code>leapai-webhook.bab.solutions</code><br>checks Snap's signature</div>
+  <div class="arrow">→</div>
+  <div><b>Odoo CRM</b>new lead, source "Snapchat"</div>
+  <div class="arrow">→</div>
+  <div><b>Sales team</b>follows up the lead in Odoo</div>
+</div>
+<div class="note"><b>Leads live in Odoo CRM.</b> The server keeps a lead only until Odoo has it (a queue file, so an Odoo outage loses nothing), then deletes it. Snapchat Ads Manager also keeps every lead (Lead Forms → download leads).</div>
+
+<h2>2. Setup in Postman</h2>
+<ol>
+  <li>In Postman click <b>Import</b> and choose <code>Masheed-Snap-Webhook.postman_collection.json</code>.</li>
+  <li>At the top right, choose <b>No environment</b>.</li>
+  <li>Open the collection → <b>Variables</b>, fill the secret values in the <b>Current value</b> column only, and press <b>Ctrl+S</b>.</li>
+</ol>
+<table>
+  <tr><th style="width:24%">Variable</th><th style="width:44%">Value</th><th>Used by</th></tr>
+  <tr><td><code>webhook_url</code></td><td><code>https://leapai-webhook.bab.solutions/snap-leads/</code><br>Keep the final <code>/</code>.</td><td>Folders 1 and 2</td></tr>
+  <tr><td><code>health_url</code></td><td><code>https://leapai-webhook.bab.solutions/snap-leads/health</code></td><td>Folder 1</td></tr>
+  <tr><td><code>hmac_secret</code></td><td><b>Secret.</b> Snap's <code>hmac_secret</code> for the ad account. Must equal <code>SNAP_HMAC_SECRET</code> in the server's <code>.env</code>.</td><td>Folder 1</td></tr>
+  <tr><td><code>test_phone</code></td><td>Phone number put in the test lead, e.g. <code>+9665XXXXXXXX</code></td><td>Folder 1</td></tr>
+  <tr><td><code>client_id</code></td><td><code>e0f22091-908e-49aa-9722-15833d7c50b5</code> (Snap OAuth app "LeapAI Lead Webhook")</td><td>Folder 2</td></tr>
+  <tr><td><code>client_secret</code></td><td><b>Secret.</b> From the Snap OAuth app screen.</td><td>Folder 2</td></tr>
+  <tr><td><code>redirect_uri</code></td><td><code>https://oauth.pstmn.io/v1/callback</code></td><td>Folder 2</td></tr>
+  <tr><td><code>auth_code</code></td><td>One-time code from the Snap login (step 0).</td><td>Folder 2</td></tr>
+  <tr><td><code>access_token</code>, <code>refresh_token</code></td><td><b>Secret.</b> Filled automatically by steps 1 and 1b. The access token lasts 1 hour.</td><td>Folder 2</td></tr>
+  <tr><td><code>form_id</code></td><td><code>17aa5293-1e7c-41dc-86cf-8c17638f684e</code> (the form used by the live ads)</td><td>Folder 2</td></tr>
+  <tr><td><code>integration_id</code></td><td><code>d2c1570e-84aa-4b35-bdb4-52a861a8a172</code> (that form's webhook connection)</td><td>Folder 2</td></tr>
+  <tr><td><code>odoo_url</code></td><td>Masheed's Odoo address, e.g. <code>https://masheed.odoo.com</code></td><td>Folder 3</td></tr>
+  <tr><td><code>odoo_api_key</code></td><td><b>Secret.</b> API key of the "Snap Lead Bot" Odoo user. Same as <code>ODOO_API_KEY</code> on the server.</td><td>Folder 3</td></tr>
+  <tr><td><code>odoo_db</code></td><td>Only if Odoo hosts several databases. Then also turn on the <code>X-Odoo-Database</code> header in folder 3.</td><td>Folder 3</td></tr>
+  <tr><td><code>snap_lead_id</code></td><td>A lead id from the server log, to look it up in Odoo.</td><td>Folder 3</td></tr>
+</table>
+<div class="note"><b>"Unlock your vault" popup:</b> Postman shows this when it finds a token in a request you save. Close it with the <b>X</b> and click <b>Send</b>; you don't need the vault. Don't click "Reset in Vault"; it erases other saved secrets.</div>
+
+<h2 class="pb">3. Folder 1: Test the webhook (simulate Snapchat)</h2>
+<p>These requests act like Snapchat. Each one is signed with <code>hmac_secret</code> by a pre-request script when you click <b>Send</b>.</p>
+<div class="warn">Only <b>Send</b> these requests from the collection. Copying them as cURL or into a new request drops the signing script, and the server answers <code>invalid signature</code>.</div>
+
+<div class="req"><span class="m">GET</span><span class="name">GET Health</span>
+<p>Checks the server is running. Expect <code>200</code> and <code>{"ok":true}</code>.</p></div>
+
+<div class="req"><span class="m">POST</span><span class="name">Send signed test lead</span>
+<p>Sends a test lead with <code>test_phone</code>. Expect <code>{"ok":true}</code>. The server then creates a <b>test lead in Odoo</b> ("Snapchat lead - Test C"). Check it with folder 3 · 6, and delete test leads in Odoo afterwards.</p></div>
+
+<div class="req"><span class="m">POST</span><span class="name">Send signed test lead (declined consent)</span>
+<p>A lead where the customer unticked a consent box. Expect <code>{"ok":true}</code>. The lead is still created in Odoo, with <code>Consent: false</code> in its description.</p></div>
+
+<div class="req"><span class="m">POST</span><span class="name">Send lead with BAD signature</span>
+<p>A fake lead with a wrong signature. Expect <code>401 invalid signature</code>. This proves the server rejects requests that don't come from Snapchat.</p></div>
+
+<h3>Responses</h3>
+<table>
+  <tr><th style="width:30%">Response</th><th>Meaning</th></tr>
+  <tr><td><code>200 {"ok":true}</code></td><td>Accepted. The Odoo result is in the server log.</td></tr>
+  <tr><td><code>401 invalid signature</code></td><td><code>hmac_secret</code> doesn't match the server, or the request was sent without the collection's script.</td></tr>
+  <tr><td><code>400 bad json</code> / <code>missing lead_id</code></td><td>The body is not a valid lead.</td></tr>
+  <tr><td><code>404</code></td><td>Wrong URL. Use <code>/snap-leads/</code>.</td></tr>
+</table>
+
+<h2>4. Folder 2: Snap API setup (real account)</h2>
+<p>One-time setup that connects a Snapchat lead form to the server. The Snapchat account used must be an <b>Organization Admin</b> of the ad account.</p>
+
+<div class="req"><span class="m">GET</span><span class="name">0 · Authorize link</span>
+<p><b>Open in a browser, not Postman.</b> Sign in and approve. The browser lands on <code>https://oauth.pstmn.io/v1/callback?code=…</code>; copy the part after <code>code=</code> into <code>auth_code</code>.</p></div>
+
+<div class="req"><span class="m">POST</span><span class="name">1 · Get access token</span>
+<p>Exchanges <code>auth_code</code> for <code>access_token</code> and <code>refresh_token</code> (saved automatically). A code works once; <code>invalid_grant</code> on a second try means the first worked.</p></div>
+
+<div class="req"><span class="m">POST</span><span class="name">1b · Refresh access token</span>
+<p>Gets a new access token with <code>refresh_token</code>. <b>Run this first every time</b>, because the access token expires after 1 hour.</p></div>
+
+<div class="req"><span class="m">POST</span><span class="name">2 · Connect form to webhook</span>
+<p>Connects <code>form_id</code> to <code>webhook_url</code>. Body:</p>
+<pre>{
+  "webhook_integrations": [
+    { "form_id": "{{form_id}}", "webhook_url": "{{webhook_url}}" }
+  ]
+}</pre>
+<p>The reply contains <code>integration_id</code> and <code>hmac_secret</code> (both saved automatically). Put <code>hmac_secret</code> in the server's <code>.env</code> as <code>SNAP_HMAC_SECRET</code>. The secret is the same for every form in the ad account.</p>
+<div class="warn"><b>Check the reply:</b> <code>webhook_url</code> must be <code>https://leapai-webhook.bab.solutions/snap-leads/</code>. If it shows anything else (e.g. <code>your-domain.com</code>), customer data would go to another website: delete that connection at once (step 5) and connect again. Only one connection is allowed per form.</div></div>
+
+<div class="req"><span class="m">GET</span><span class="name">3 · Ask Snap to send a test lead</span>
+<p>Snapchat sends its own sample lead to the server. Proves Snapchat can reach the server: the log shows <code>Received lead 13cbb197…</code>, and a sample lead appears in Odoo. Snap reuses the same id, so repeats show <code>Duplicate lead</code>.</p></div>
+
+<div class="req"><span class="m">GET</span><span class="name">4 · List webhooks on the form</span>
+<p>Shows the connection for <code>form_id</code> and its <code>webhook_url</code>. Use it before step 2 and to confirm the URL. An empty list means the form is not connected.</p></div>
+
+<div class="req"><span class="m">DELETE</span><span class="name">5 · Delete webhook</span>
+<p>Removes the connection <code>integration_id</code>. <b>Check the id first</b>: deleting the wrong one stops that form's leads.</p></div>
+
+<h3>Current connections</h3>
+<table>
+  <tr><th>Form</th><th>Name</th><th>Connection</th><th>Status</th></tr>
+  <tr><td><code>17aa5293-1e7c-41dc-86cf-8c17638f684e</code></td><td class="ar">Lead Form masheed | عربي | SMS</td><td><code>d2c1570e-84aa-4b35-bdb4-52a861a8a172</code></td><td>Connected. Used by all 4 active lead ads.</td></tr>
+</table>
+<p>Other forms in the ad account are not connected. If a new ad uses a different form, connect that form (steps 1b, 4, 2) before the ad goes live.</p>
+
+<h2 class="pb">5. Odoo CRM connection</h2>
+<p>For each new lead the server calls Odoo's <b>JSON-2 API</b> as a bot user: it first checks the lead isn't already in Odoo, then creates a <code>crm.lead</code>. No Odoo module is installed.</p>
+<div class="warn"><b>Check first:</b> the JSON-2 API needs <b>Odoo 19 or later</b>, and Odoo Online only allows the external API on the <b>Custom</b> plan (not One App Free or Standard).</div>
+
+<h3>5.1 Prepare Odoo (once, by an Odoo admin)</h3>
+<ol>
+  <li><b>Bot user</b> "Snap Lead Bot": Sales right <b>User: Own Documents Only</b> or <b>All Documents</b>, nothing else. Then, logged in as that user: <b>Preferences → Account Security → New API Key</b>. Copy the key; Odoo shows it once.</li>
+  <li><b>Custom field</b> on Leads with Studio: technical name <code>x_snap_lead_id</code>, type Text. It blocks duplicates.</li>
+  <li><b>UTM source</b> "Snapchat", <b>UTM medium</b> "Lead form", <b>CRM tag</b> "Snapchat".</li>
+  <li><b>Note their ids</b>: open each record, the id is <code>id=</code> in the address bar, or use Postman folder 3, requests 2–4.</li>
+</ol>
+
+<h3>5.2 Server settings</h3>
+<p>Add to the server's <code>.env</code>, then <code>git pull</code> and <code>docker compose up -d --build --force-recreate</code>:</p>
+<pre>ODOO_URL=https://masheed.odoo.com
+ODOO_DB=                 # only if Odoo hosts several databases
+ODOO_API_KEY=…           # the bot user's key, never in Git
+ODOO_SOURCE_ID=12        # example ids: use Masheed's own
+ODOO_MEDIUM_ID=3
+ODOO_TAG_ID=5
+ODOO_TEAM_ID=            # optional: sales team
+ODOO_USER_ID=            # optional: salesperson
+ODOO_LEAD_TYPE=lead      # or "opportunity" if Leads is turned off in CRM</pre>
+<p>With <code>ODOO_URL</code> or <code>ODOO_API_KEY</code> empty, the server skips Odoo (log: <code>Odoo is OFF</code>), and leads are only in Snapchat Ads Manager.</p>
+
+<h3>5.3 Folder 3: Odoo CRM requests</h3>
+<p>Each one is <code>POST {{odoo_url}}/json/2/&lt;model&gt;/&lt;method&gt;</code> with header <code>Authorization: bearer {{odoo_api_key}}</code>, the same way the server calls Odoo.</p>
+<div class="req"><span class="m">POST</span><span class="name">1 · Key check (count leads)</span>
+<p><code>crm.lead/search_count</code>. Expect <code>200</code> and a number. <code>401 Invalid apikey</code> = wrong key; <code>403</code> or <code>404</code> often means the plan or version has no JSON-2 API.</p></div>
+<div class="req"><span class="m">POST</span><span class="name">2 · Find id: UTM source "Snapchat" · 3 · medium "Lead form" · 4 · tag "Snapchat"</span>
+<p>Each returns <code>[{"id": …, "name": …}]</code>. Put the ids in <code>ODOO_SOURCE_ID</code>, <code>ODOO_MEDIUM_ID</code> and <code>ODOO_TAG_ID</code>. <code>[]</code> means the record doesn't exist yet.</p></div>
+<div class="req"><span class="m">POST</span><span class="name">5 · Check the custom field x_snap_lead_id</span>
+<p>Passes if <code>x_snap_lead_id</code> exists on <code>crm.lead</code>. Without it the server can't create leads.</p></div>
+<div class="req"><span class="m">POST</span><span class="name">6 · Find a lead by Snap lead id</span>
+<p>Set <code>snap_lead_id</code> to an id from the server log and send. Shows the Odoo lead the server created. <code>[]</code> = not in Odoo yet; check the log for <code>Odoo for …</code>.</p></div>
+
+<h3>5.4 Snap field → Odoo field</h3>
+<table>
+  <tr><th style="width:28%">Snap field</th><th style="width:22%">Odoo field</th><th>Notes</th></tr>
+  <tr><td><code>first_name</code> + <code>last_name</code></td><td><code>contact_name</code></td><td>Also used in the lead title</td></tr>
+  <tr><td>(built by the server)</td><td><code>name</code></td><td>Lead title, e.g. "Snapchat lead - Sara A"</td></tr>
+  <tr><td><code>phone_number</code></td><td><code>phone</code></td><td>As Snap sends it, e.g. +9665…</td></tr>
+  <tr><td><code>email</code></td><td><code>email_from</code></td><td>Only if the form asks for it</td></tr>
+  <tr><td><code>lead_id</code></td><td><code>x_snap_lead_id</code></td><td>Custom field that blocks duplicates</td></tr>
+  <tr><td><code>campaign_name</code></td><td><code>campaign_id</code></td><td>UTM campaign, found or created by name</td></tr>
+  <tr><td>(fixed)</td><td><code>source_id</code> / <code>medium_id</code></td><td><code>ODOO_SOURCE_ID</code> / <code>ODOO_MEDIUM_ID</code></td></tr>
+  <tr><td>(fixed)</td><td><code>tag_ids</code></td><td><code>ODOO_TAG_ID</code>, added as <code>[[4, id]]</code></td></tr>
+  <tr><td>(optional)</td><td><code>team_id</code> / <code>user_id</code></td><td><code>ODOO_TEAM_ID</code> / <code>ODOO_USER_ID</code></td></tr>
+  <tr><td>form, ad set, ad, answers (<code>custom_field_1…8</code>), consent</td><td><code>description</code></td><td>One line each, for the salesperson</td></tr>
+</table>
+
+<h3>5.5 Failures and retries</h3>
+<table>
+  <tr><th style="width:26%">Case</th><th style="width:40%">What the server does</th><th>Log line</th></tr>
+  <tr><td>Lead created</td><td>Removes it from the queue</td><td><code>Odoo for …: sent: 123</code> (Odoo lead id)</td></tr>
+  <tr><td>Already in Odoo</td><td>Skips the create</td><td><code>Odoo for …: duplicate</code></td></tr>
+  <tr><td>Odoo down, timeout, 5xx</td><td>Retries after 1, 5 and 30 min</td><td><code>pending (…), retry in N min</code>, then <code>sent</code> or <code>failed</code></td></tr>
+  <tr><td><code>401</code> wrong key</td><td>Stops; keeps the lead in the queue</td><td><code>failed: api key</code></td></tr>
+  <tr><td>Other 4xx (bad field or id)</td><td>Stops; keeps the lead in the queue</td><td><code>failed: 422 Invalid field …</code></td></tr>
+</table>
+<div class="note"><b>Failed leads are not lost.</b> They stay in the queue (Docker volume <code>odoo-queue</code>). Fix the cause (key, field, id) in <code>.env</code> or Odoo, then restart the server: <code>docker compose up -d --force-recreate</code>. Every queued lead is sent again, and the queue empties as Odoo accepts them.</div>
+
+<h3>5.6 Go-live checklist</h3>
+<ol>
+  <li>Folder 3 · 1 returns a number, not 401.</li>
+  <li>Folder 3 · 2–5 all pass; ids are in the server's <code>.env</code>.</li>
+  <li>Folder 1 "Send signed test lead": the lead appears in Odoo CRM with source Snapchat (check with folder 3 · 6).</li>
+  <li>Restart the server and send Snap's test lead twice: still one lead in Odoo.</li>
+  <li>Folder 2 · 3 (Snap's test lead) appears in Odoo.</li>
+  <li>Delete the test leads in Odoo; sales team checks the lead view.</li>
+  <li>Set a reminder to rotate the bot's API key (new key, update <code>.env</code>, revoke the old one).</li>
+</ol>
+
+<h2 class="pb">6. Testing from a real ad</h2>
+<ul>
+  <li><b>Preview links don't send leads.</b> A submission from an <code>ad-preview.snapchat.com</code> link never reaches the server, so no Odoo lead is created. You only receive Snapchat's verification code.</li>
+  <li>The verification code from <b>+1 (848) 227-9987</b> is sent by Snapchat, because the form has phone verification turned on. It is not from our server.</li>
+  <li>Real customers' leads arrive automatically. Snapchat's servers appear in the nginx log as <code>"Java/17…"</code>.</li>
+</ul>
+
+<h2>7. Checking the server</h2>
+<p>On the server, in <code>/var/www/projects/Snapchat-lead-webhook</code>:</p>
+<pre>docker logs --since 24h meshad-snap-webhook
+docker exec meshad-snap-webhook cat /app/data/odoo-pending.json   # leads still waiting for Odoo</pre>
+<table>
+  <tr><th style="width:46%">Log line</th><th>Meaning</th></tr>
+  <tr><td><code>Received lead … (MK | Lead form / …)</code></td><td>A real lead arrived from Snapchat.</td></tr>
+  <tr><td><code>Odoo for …: sent: 123</code></td><td>Created in Odoo as lead 123.</td></tr>
+  <tr><td><code>Odoo for …: pending / failed: …</code></td><td>See 5.5.</td></tr>
+  <tr><td><code>Duplicate lead …</code></td><td>Same lead received again; ignored.</td></tr>
+  <tr><td><code>Rejected: bad or missing signature</code></td><td>Wrong <code>SNAP_HMAC_SECRET</code>, or not from Snapchat.</td></tr>
+</table>
+<div class="warn"><b>Save the log before every rebuild or restart</b>, because recreating the container clears it (the Odoo queue is kept):<br><code>docker logs meshad-snap-webhook &gt; ~/leads-$(date +%F).txt 2&gt;&amp;1</code></div>
+
+<h3>Server settings (<code>.env</code> on the server)</h3>
+<table>
+  <tr><th style="width:28%">Setting</th><th>Value</th></tr>
+  <tr><td><code>SNAP_HMAC_SECRET</code></td><td>Snap's <code>hmac_secret</code> from folder 2 · 2 (secret)</td></tr>
+  <tr><td><code>ODOO_URL</code>, <code>ODOO_API_KEY</code>, <code>ODOO_*_ID</code></td><td>See 5.2 (the key is secret)</td></tr>
+</table>
+<p>After changing <code>.env</code>: <code>docker compose up -d --force-recreate</code>. After changing code: <code>git pull</code>, then <code>docker compose up -d --build --force-recreate</code>.</p>
+
+<h2>8. Security</h2>
+<ul>
+  <li>Never share or commit <code>client_secret</code>, <code>access_token</code>, <code>refresh_token</code>, <code>hmac_secret</code> or <code>odoo_api_key</code>. Keep them in the <b>Current value</b> column only.</li>
+  <li>Don't export or share the collection after filling in secrets.</li>
+  <li>The Odoo bot user has Sales rights only and no password login. Odoo API keys expire (3 months at most); rotate before they do.</li>
+  <li>If a secret was shared, replace it: Snap OAuth app for <code>client_secret</code>, the bot's Preferences for the Odoo key.</li>
+</ul>
+
+</body>
+</html>

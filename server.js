@@ -1,16 +1,18 @@
-// Masheed × LeapAI — Snapchat lead webhook (v2)
+// Masheed × LeapAI — Snapchat lead webhook → Odoo CRM (v4)
 // 1. Receives each lead from the Snapchat Lead Generation form
 // 2. Verifies Snap's HMAC signature
 // 3. Skips duplicate lead_ids
-// 4. Sends the customer a WhatsApp confirmation (approved template), unless they
-//    declined a consent box. Forms without a consent box are messaged too.
-//    and writes the result to the log
+// 4. Creates the lead in Odoo CRM (crm.lead, JSON-2 API, Odoo 19+), retrying after
+//    1, 5 and 30 minutes if Odoo is down. The lead is kept on the server only until
+//    Odoo has it (ODOO_PENDING_FILE).
+// Results go to the log.
 //
-// Leads are NOT stored: Snapchat Ads Manager has the only copy.
 // Node.js 18+, no packages needed.
 
 const http = require("http");
 const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
 
 // ---------- settings (from environment / .env) ----------
 const PORT = process.env.PORT || 3011;
@@ -21,18 +23,27 @@ const HMAC_SECRET = process.env.SNAP_HMAC_SECRET;
 const SIGNATURE_HEADER = "signature";
 const TIMESTAMP_HEADER = "t";
 
-// WhatsApp sending connector
-const WA_TOKEN = process.env.WA_TOKEN;                         // connector Bearer token
-const WA_SEND_URL = process.env.WA_SEND_URL || "https://connector-g-prod.bab.net.sa/api/send_template";
-const WA_TEMPLATE = process.env.WA_TEMPLATE || "inters_with_masheed";   // fixed text, no variables
-const WA_LANGUAGE = process.env.WA_LANGUAGE || "ar";           // required by the connector
-const WA_ENABLED = Boolean(WA_TOKEN);
+// Odoo CRM (JSON-2 API). Empty ODOO_URL or ODOO_API_KEY = Odoo off
+const ODOO_URL = (process.env.ODOO_URL || "").trim().replace(/\/+$/, "");
+const ODOO_DB = (process.env.ODOO_DB || "").trim();          // only if the server hosts several databases
+const ODOO_API_KEY = (process.env.ODOO_API_KEY || "").trim();
+const odooId = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
+const ODOO_SOURCE_ID = odooId(process.env.ODOO_SOURCE_ID);  // utm.source "Snapchat"
+const ODOO_MEDIUM_ID = odooId(process.env.ODOO_MEDIUM_ID);  // utm.medium "Lead form"
+const ODOO_TAG_ID = odooId(process.env.ODOO_TAG_ID);        // crm.tag "Snapchat"
+const ODOO_TEAM_ID = odooId(process.env.ODOO_TEAM_ID);      // optional sales team
+const ODOO_USER_ID = odooId(process.env.ODOO_USER_ID);      // optional salesperson
+const ODOO_LEAD_TYPE = process.env.ODOO_LEAD_TYPE === "opportunity" ? "opportunity" : "lead";
+const ODOO_PENDING_FILE = process.env.ODOO_PENDING_FILE || path.join(__dirname, "data", "odoo-pending.json");
+const ODOO_RETRY_MINUTES = (process.env.ODOO_RETRY_MINUTES || "1,5,30")
+  .split(",").map(Number).filter((n) => n > 0);
+const ODOO_ENABLED = Boolean(ODOO_URL && ODOO_API_KEY);
 
 if (!HMAC_SECRET) {
   console.error("Set SNAP_HMAC_SECRET before starting.");
   process.exit(1);
 }
-if (!WA_ENABLED) console.warn("WhatsApp is OFF (set WA_TOKEN to turn it on).");
+if (!ODOO_ENABLED) console.warn("Odoo is OFF (set ODOO_URL and ODOO_API_KEY to turn it on).");
 
 // ---------- signature check ----------
 function isFromSnap(rawBody, headers) {
@@ -46,68 +57,181 @@ function isFromSnap(rawBody, headers) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-// Saudi numbers to WhatsApp format: digits only, country code, no "+" (e.g. 9665XXXXXXXX)
-function toWhatsAppNumber(phone) {
-  let d = String(phone || "").replace(/\D/g, "");
-  if (d.startsWith("00")) d = d.slice(2);
-  if (d.startsWith("05") && d.length === 10) d = "966" + d.slice(1);
-  if (d.startsWith("5") && d.length === 9) d = "966" + d;
-  return d.length >= 11 ? d : "";
-}
-
 // ---------- leads ----------
 const MAX_SEEN = 10000;
-const seen = new Set();                      // recent lead_ids, in memory: cleared on restart
+const seen = new Set();                      // recent lead_ids, in memory (plus leads still waiting for Odoo)
 
-// True only if the form had a consent box and the person did not tick it
-function declinedConsent(value) {
-  return ["false", "0", "no"].includes(String(value ?? "").trim().toLowerCase());
+function remember(id) {
+  seen.add(id);
+  if (seen.size > MAX_SEEN) seen.delete(seen.values().next().value);   // drop the oldest
+}
+
+// The Snap fields we use, as Snap sends them
+const SNAP_FIELDS = [
+  "lead_id", "create_time", "form_id", "form_name", "campaign_name", "ad_name", "ad_squad_name",
+  "first_name", "last_name", "phone_number", "email", "consent_1", "consent_2",
+  ...Array.from({ length: 8 }, (_, i) => `custom_field_${i + 1}`),
+];
+function snapFields(p) {
+  const out = {};
+  for (const k of SNAP_FIELDS) if (p[k] != null && p[k] !== "") out[k] = p[k];
+  out.lead_id = String(p.lead_id);
+  return out;
 }
 
 // Returns the lead, or null if this lead_id was already handled
 function acceptLead(p) {
   const id = String(p.lead_id);
   if (seen.has(id)) return null;
-  seen.add(id);
-  if (seen.size > MAX_SEEN) seen.delete(seen.values().next().value);   // drop the oldest
+  remember(id);
   return {
     lead_id: id,
-    phone: p.phone_number || "",
-    declined: declinedConsent(p.consent_1),
     campaign: p.campaign_name || "",
     ad: p.ad_name || "",
     ad_set: p.ad_squad_name || "",
+    snap: snapFields(p),
   };
 }
 
-// ---------- WhatsApp ----------
-// Readable reason from the connector ({errorMsg}) or from Meta ({error: {message, error_data}})
-function waError(res, data) {
-  const err = data?.error?.error_data?.details || data?.error?.message || data?.errorMsg || data?.message || data?.error;
-  if (!err) return String(res.status);
-  return `${res.status} ${typeof err === "string" ? err : JSON.stringify(err)}`;
+// ---------- Odoo CRM ----------
+class OdooError extends Error {
+  constructor(message, retry) { super(message); this.retry = retry; }
 }
 
-async function sendWhatsApp(lead) {
-  if (!WA_ENABLED) return "skipped: WhatsApp not configured";
-  if (lead.declined) return "skipped: consent declined";
-  const to = toWhatsAppNumber(lead.phone);
-  if (!to) return "skipped: invalid phone";
+// POST /json/2/<model>/<method> with named arguments; returns the parsed JSON result
+async function odooCall(model, method, args) {
+  const headers = { Authorization: `bearer ${ODOO_API_KEY}`, "Content-Type": "application/json" };
+  if (ODOO_DB) headers["X-Odoo-Database"] = ODOO_DB;
+  let res;
+  try {
+    res = await fetch(`${ODOO_URL}/json/2/${model}/${method}`, {
+      method: "POST", headers, body: JSON.stringify(args), signal: AbortSignal.timeout(20000),
+    });
+  } catch (e) {
+    throw new OdooError(`network: ${e.cause?.code || e.message}`, true);   // timeout, DNS, refused: retry
+  }
+  const text = await res.text();
+  let data;
+  try { data = JSON.parse(text); } catch { data = text; }
+  if (res.ok) return data;
+  if (res.status === 401) throw new OdooError("api key", false);
+  const msg = (data && typeof data === "object" && (data.message || data.name)) || `HTTP ${res.status}`;
+  const retry = res.status >= 500 || res.status === 408 || res.status === 429;
+  throw new OdooError(`${res.status} ${String(msg).slice(0, 300)}`, retry);
+}
 
-  const res = await fetch(WA_SEND_URL, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${WA_TOKEN}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      phone: to,
-      template_name: WA_TEMPLATE,
-      language: WA_LANGUAGE,
-      components: [],   // must match the template: mashed_10 has no variables
-    }),
-    signal: AbortSignal.timeout(15000),
+const firstId = (r) => (Array.isArray(r) ? r[0] : r);
+
+// UTM campaign by name: found, or created (cached)
+const campaignIds = new Map();
+async function odooCampaignId(name) {
+  if (!name) return null;
+  if (campaignIds.has(name)) return campaignIds.get(name);
+  let id = firstId(await odooCall("utm.campaign", "search", { domain: [["name", "=", name]], limit: 1 }));
+  if (!id) id = firstId(await odooCall("utm.campaign", "create", { vals_list: [{ title: name }] }));
+  if (id) campaignIds.set(name, id);
+  return id || null;
+}
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// Snap fields → crm.lead values
+function odooLeadValues(p, campaignId) {
+  const contact = [p.first_name, p.last_name].filter(Boolean).join(" ");
+  const short = [p.first_name, p.last_name ? String(p.last_name).slice(0, 1) : ""].filter(Boolean).join(" ");
+  const lines = [
+    ["Form", p.form_name || p.form_id],
+    ["Form id", p.form_id],
+    ["Campaign", p.campaign_name],
+    ["Ad set", p.ad_squad_name],
+    ["Ad", p.ad_name],
+    ...Array.from({ length: 8 }, (_, i) => [`Answer ${i + 1}`, p[`custom_field_${i + 1}`]]),
+    ["Consent", p.consent_1],
+    ["Consent 2", p.consent_2],
+    ["Snap lead id", p.lead_id],
+  ].filter(([, v]) => v != null && v !== "");
+  const v = {
+    name: `Snapchat lead - ${short || p.lead_id}`,
+    type: ODOO_LEAD_TYPE,
+    x_snap_lead_id: String(p.lead_id),
+    description: `<p>${lines.map(([k, val]) => `${esc(k)}: ${esc(val)}`).join("<br>")}</p>`,
+  };
+  if (contact) v.contact_name = contact;
+  if (p.phone_number) v.phone = String(p.phone_number);
+  if (p.email) v.email_from = String(p.email);
+  if (campaignId) v.campaign_id = campaignId;
+  if (ODOO_SOURCE_ID) v.source_id = ODOO_SOURCE_ID;
+  if (ODOO_MEDIUM_ID) v.medium_id = ODOO_MEDIUM_ID;
+  if (ODOO_TAG_ID) v.tag_ids = [[4, ODOO_TAG_ID]];
+  if (ODOO_TEAM_ID) v.team_id = ODOO_TEAM_ID;
+  if (ODOO_USER_ID) v.user_id = ODOO_USER_ID;
+  return v;
+}
+
+// One attempt: skip if already in Odoo, else create. Returns "duplicate" or "sent: <id>"
+async function pushToOdoo(p) {
+  const count = await odooCall("crm.lead", "search_count", { domain: [["x_snap_lead_id", "=", String(p.lead_id)]] });
+  if (Number(count) > 0) return "duplicate";
+  const campaignId = await odooCampaignId(p.campaign_name).catch((e) => {
+    if (e.retry) throw e;
+    console.warn(`Odoo campaign "${p.campaign_name}" not set: ${e.message}`);   // lead is still created
+    return null;
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) return `failed: ${waError(res, data)}`;
-  return `sent: ${data?.message_id || data?.id || data?.messages?.[0]?.id || "ok"}`;
+  const id = firstId(await odooCall("crm.lead", "create", { vals_list: [odooLeadValues(p, campaignId)] }));
+  return `sent: ${id}`;
+}
+
+// Leads waiting for Odoo, kept in a file until Odoo has them (survives restarts)
+const pending = new Map();                   // lead_id → { snap, attempts, status, error }
+let saving = Promise.resolve();
+function savePending() {
+  const data = JSON.stringify([...pending.values()], null, 1);
+  saving = saving.then(async () => {
+    await fs.promises.mkdir(path.dirname(ODOO_PENDING_FILE), { recursive: true });
+    const tmp = ODOO_PENDING_FILE + ".tmp";
+    await fs.promises.writeFile(tmp, data, { mode: 0o600 });
+    await fs.promises.rename(tmp, ODOO_PENDING_FILE);
+  }).catch((e) => console.error("Could not save the Odoo queue:", e.message));
+  return saving;
+}
+
+function loadPending() {
+  let list;
+  try { list = JSON.parse(fs.readFileSync(ODOO_PENDING_FILE, "utf8")); } catch (e) {
+    if (e.code !== "ENOENT") console.error("Could not read the Odoo queue:", e.message);
+    return;
+  }
+  for (const job of Array.isArray(list) ? list : []) {
+    if (!job?.snap?.lead_id) continue;
+    const id = String(job.snap.lead_id);
+    pending.set(id, { snap: job.snap, attempts: 0, status: "pending" });   // fresh retries after a restart
+    remember(id);
+  }
+}
+
+async function runOdoo(id) {
+  const job = pending.get(id);
+  if (!job) return;
+  let status;
+  try {
+    status = await pushToOdoo(job.snap);
+  } catch (e) {
+    if (e.retry && job.attempts < ODOO_RETRY_MINUTES.length) {
+      const minutes = ODOO_RETRY_MINUTES[job.attempts++];
+      Object.assign(job, { status: "pending", error: e.message });
+      savePending();
+      console.warn(`Odoo for ${id}: pending (${e.message}), retry in ${minutes} min`);
+      setTimeout(() => runOdoo(id), minutes * 60000);
+      return;
+    }
+    Object.assign(job, { status: "failed", error: e.message });   // kept: retried on the next restart
+    savePending();
+    console.error(`Odoo for ${id}: failed: ${e.message}`);
+    return;
+  }
+  pending.delete(id);
+  savePending();
+  console.log(`Odoo for ${id}: ${status}`);
 }
 
 // Normalize path: drop query string and trailing slash (nginx may redirect /snap-leads → /snap-leads/)
@@ -148,17 +272,26 @@ const server = http.createServer((req, res) => {
       return;
     }
     const lead = acceptLead(payload);
+    if (lead && ODOO_ENABLED) {
+      pending.set(lead.lead_id, { snap: lead.snap, attempts: 0, status: "pending" });
+      await savePending();                   // saved before Snap gets its 200
+    }
     res.writeHead(200, { "Content-Type": "application/json" }).end('{"ok":true}');
 
     if (!lead) { console.log(`Duplicate lead ${payload.lead_id}`); return; }
     console.log(`Received lead ${lead.lead_id} (${lead.campaign || "no campaign"} / ${lead.ad_set || lead.ad || "no ad"})`);
 
-    // WhatsApp after replying, so Snap never waits on it
-    const status = await sendWhatsApp(lead).catch((e) => `failed: ${e.message}`);
-    console.log(`WhatsApp for ${lead.lead_id}: ${status}`);
+    // Odoo after replying, so Snap never waits on it
+    if (ODOO_ENABLED) runOdoo(lead.lead_id);
   });
 });
 
+if (ODOO_ENABLED) {
+  loadPending();
+  [...pending.keys()].forEach((id, i) => setTimeout(() => runOdoo(id), 2000 + i * 500));
+  if (pending.size) console.log(`Odoo queue: ${pending.size} lead(s) to send`);
+}
+
 server.listen(PORT, () => {
-  console.log(`Listening on :${PORT}${WEBHOOK_PATH}`);
+  console.log(`Listening on :${PORT}${WEBHOOK_PATH}${ODOO_ENABLED ? `  →  Odoo ${ODOO_URL}` : ""}`);
 });

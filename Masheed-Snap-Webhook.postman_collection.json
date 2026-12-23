@@ -1,25 +1,74 @@
 {
   "info": {
     "name": "Masheed × LeapAI — Snapchat lead webhook (v2)",
-    "description": "v2 flow: Snap (or this collection) POSTs a signed lead → server verifies HMAC → saves a row to leads.xlsx → sends WhatsApp template through the WhatsApp connector (connector-g-prod.bab.net.sa /api/send_template) if the lead consented and WA_TOKEN is set in the server .env.\n\nFolder 1 simulates Snapchat against webhook_url (the live server by default).\nFolder 2 runs the real Snap Marketing API setup: get a token, connect the Masheed form to the webhook, test, list, delete.\nFolder 3 calls the WhatsApp connector directly, to check the token, template and phone without going through server.js.\n\nSet collection variables first (Collection → Variables). hmac_secret must match SNAP_HMAC_SECRET. Set test_phone to your own number to receive the test WhatsApp. Put wa_token only in the Current value column (never the Initial value) so it is never synced or exported. Never share client_secret, refresh_token, hmac_secret or wa_token.",
+    "description": "Flow: Snapchat (or folder 1) POSTs a signed lead -> server.js checks the HMAC signature -> creates the lead in Odoo CRM (crm.lead). Leads stay on the server only until Odoo has them; Snapchat Ads Manager keeps them too.\n\nFolder 1 simulates Snapchat against webhook_url (the live server).\nFolder 2 is the real Snap Marketing API setup: token, connect a form to the webhook, test, list, delete.\nFolder 3 checks the Odoo connection and finds the ids the server needs.\n\nSee Masheed-Postman-Guide.pdf. Never share client_secret, refresh_token, access_token, hmac_secret or odoo_api_key.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "webhook_url", "value": "https://leapai-webhook.bab.solutions/snap-leads/" },
-    { "key": "health_url", "value": "https://leapai-webhook.bab.solutions/snap-leads/health" },
-    { "key": "hmac_secret", "value": "test_hmac_secret" },
-    { "key": "client_id", "value": "e0f22091-908e-49aa-9722-15833d7c50b5" },
-    { "key": "client_secret", "value": "67099cf429cd4910323f" },
-    { "key": "redirect_uri", "value": "https://oauth.pstmn.io/v1/callback" },
-    { "key": "auth_code", "value": "Fg7bNvFEkdXN7SOWoUiF767Oj8HLvIchaSzuNFOUfWA" },
-    { "key": "access_token", "value": "hCgwKCjE3OTQxODYwMTASzgEwKF43uK5jRjBXlSbgtKVDT3NR4TNGE9vaTEMuuv7y6VxhOUQBIBjm7MHagja-L5GvFaYDCrJv8R2TTTmavQWzNMdrdxxRtnBPfs8Cb6_skUpPdVr6pbT6OuN3KaC5eFos6w6jV9HqE2lZTt04RHknAcp3XzNmFHFpRJvDpWhZlZRfwHGIxZaDFVSx3F0cVyp0ZXLmfHeJ2mkmpp7mWb-VQXju93pf_DW1Vqfk6qk3Iw4xrTsq0fzGJ7k7HcrGAILQ2qH-M2sa8Qazkk6v8A" },
-    { "key": "refresh_token", "value": "hCgwKCjE3ODk5NTI0MDkSpQGjLc_yE1rTP9OhJLViq-mtWWH6-xcSKq0VfPeljqEwzOxwfP1G7B76Kwwb7aYftepQq-pALBjdnp_zgyUwv-iUsPjmDWmkURCGhvO7e27DhyQYHYJCZqHK9v13ORpI7VYz6pKDkyZTGzW_M2VHPzGzj0fE5xJp-hA9hejfkHepiU7Ka7BMaO0QSyXm5OueeXvBzU-uyRwvx0KN4Nm8hdY973IHsow" },
-    { "key": "form_id", "value": "99a06c88-5af6-48ce-89d8-6f46bfbe4ea4" },
-    { "key": "integration_id", "value": "" },
-    { "key": "test_phone", "value": "+966500000000" },
-    { "key": "wa_send_url", "value": "https://connector-g-prod.bab.net.sa/api/send_template" },
-    { "key": "wa_token", "value": "" },
-    { "key": "wa_template", "value": "masheed_lead_received" }
+    {
+      "key": "webhook_url",
+      "value": "https://leapai-webhook.bab.solutions/snap-leads/"
+    },
+    {
+      "key": "health_url",
+      "value": "https://leapai-webhook.bab.solutions/snap-leads/health"
+    },
+    {
+      "key": "hmac_secret",
+      "value": "test_hmac_secret"
+    },
+    {
+      "key": "client_id",
+      "value": "e0f22091-908e-49aa-9722-15833d7c50b5"
+    },
+    {
+      "key": "client_secret",
+      "value": "67099cf429cd4910323f"
+    },
+    {
+      "key": "redirect_uri",
+      "value": "https://oauth.pstmn.io/v1/callback"
+    },
+    {
+      "key": "auth_code",
+      "value": "Fg7bNvFEkdXN7SOWoUiF767Oj8HLvIchaSzuNFOUfWA"
+    },
+    {
+      "key": "access_token",
+      "value": "hCgwKCjE3OTQxODYwMTASzgEwKF43uK5jRjBXlSbgtKVDT3NR4TNGE9vaTEMuuv7y6VxhOUQBIBjm7MHagja-L5GvFaYDCrJv8R2TTTmavQWzNMdrdxxRtnBPfs8Cb6_skUpPdVr6pbT6OuN3KaC5eFos6w6jV9HqE2lZTt04RHknAcp3XzNmFHFpRJvDpWhZlZRfwHGIxZaDFVSx3F0cVyp0ZXLmfHeJ2mkmpp7mWb-VQXju93pf_DW1Vqfk6qk3Iw4xrTsq0fzGJ7k7HcrGAILQ2qH-M2sa8Qazkk6v8A"
+    },
+    {
+      "key": "refresh_token",
+      "value": "hCgwKCjE3ODk5NTI0MDkSpQGjLc_yE1rTP9OhJLViq-mtWWH6-xcSKq0VfPeljqEwzOxwfP1G7B76Kwwb7aYftepQq-pALBjdnp_zgyUwv-iUsPjmDWmkURCGhvO7e27DhyQYHYJCZqHK9v13ORpI7VYz6pKDkyZTGzW_M2VHPzGzj0fE5xJp-hA9hejfkHepiU7Ka7BMaO0QSyXm5OueeXvBzU-uyRwvx0KN4Nm8hdY973IHsow"
+    },
+    {
+      "key": "form_id",
+      "value": "17aa5293-1e7c-41dc-86cf-8c17638f684e"
+    },
+    {
+      "key": "integration_id",
+      "value": "d2c1570e-84aa-4b35-bdb4-52a861a8a172"
+    },
+    {
+      "key": "test_phone",
+      "value": "+966500000000"
+    },
+    {
+      "key": "odoo_url",
+      "value": "https://masheed.odoo.com"
+    },
+    {
+      "key": "odoo_db",
+      "value": ""
+    },
+    {
+      "key": "odoo_api_key",
+      "value": ""
+    },
+    {
+      "key": "snap_lead_id",
+      "value": ""
+    }
   ],
   "item": [
     {
@@ -50,7 +99,7 @@
           }
         },
         {
-          "name": "Send signed test lead (consent Yes)",
+          "name": "Send signed test lead",
           "event": [
             {
               "listen": "prerequest",
@@ -102,17 +151,29 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "t", "value": "{{sig_t}}" },
-              { "key": "signature", "value": "{{sig}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "t",
+                "value": "{{sig_t}}"
+              },
+              {
+                "key": "signature",
+                "value": "{{sig}}"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{{lead_body}}" },
+            "body": {
+              "mode": "raw",
+              "raw": "{{lead_body}}"
+            },
             "url": "{{webhook_url}}",
-            "description": "Signed lead with consent_1: true and phone = {{test_phone}}. Expect {\"ok\":true} and a new row in leads.xlsx.\n\nWhatsApp status column: \"sent:…\" if WA_TOKEN is set on the server (a real WhatsApp goes to test_phone); \"failed:…\" if the connector rejects it; otherwise \"skipped: WhatsApp not configured\".\n\nhmac_secret must match SNAP_HMAC_SECRET. Sending the same lead_id twice is skipped as a duplicate."
+            "description": "Signed test lead with phone = {{test_phone}}. Expect {\"ok\":true}. The server then creates the lead in Odoo (\"Snapchat lead - Test C\"); check it with folder 3 · 6, then delete it in Odoo.\n\nhmac_secret must equal SNAP_HMAC_SECRET on the server."
           }
         },
         {
-          "name": "Send signed test lead (consent No)",
+          "name": "Send signed test lead (declined consent)",
           "event": [
             {
               "listen": "prerequest",
@@ -164,13 +225,25 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "t", "value": "{{sig_t}}" },
-              { "key": "signature", "value": "{{sig}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "t",
+                "value": "{{sig_t}}"
+              },
+              {
+                "key": "signature",
+                "value": "{{sig}}"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{{lead_body}}" },
+            "body": {
+              "mode": "raw",
+              "raw": "{{lead_body}}"
+            },
             "url": "{{webhook_url}}",
-            "description": "Signed lead with consent_1: false. Expect {\"ok\":true} and a new Excel row. WhatsApp status should be \"skipped: no consent\" (no message to the customer)."
+            "description": "Signed lead with consent_1: false. Expect {\"ok\":true}. The lead is still created in Odoo, with \"Consent: false\" in its description."
           }
         },
         {
@@ -189,13 +262,25 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "t", "value": "1700000000000" },
-              { "key": "signature", "value": "bad-signature" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "t",
+                "value": "1700000000000"
+              },
+              {
+                "key": "signature",
+                "value": "bad-signature"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\"lead_id\":\"bad-1\",\"first_name\":\"Fake\",\"phone_number\":\"+966500000001\"}" },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"lead_id\":\"bad-1\",\"first_name\":\"Fake\",\"phone_number\":\"+966500000001\"}"
+            },
             "url": "{{webhook_url}}",
-            "description": "server.js should answer 401 invalid signature. (webhook.site accepts everything, so it will show 200.)"
+            "description": "The server must answer 401 invalid signature."
           }
         }
       ]
@@ -211,13 +296,33 @@
             "url": {
               "raw": "https://accounts.snapchat.com/login/oauth2/authorize?client_id={{client_id}}&redirect_uri={{redirect_uri}}&response_type=code&scope=snapchat-marketing-api",
               "protocol": "https",
-              "host": ["accounts", "snapchat", "com"],
-              "path": ["login", "oauth2", "authorize"],
+              "host": [
+                "accounts",
+                "snapchat",
+                "com"
+              ],
+              "path": [
+                "login",
+                "oauth2",
+                "authorize"
+              ],
               "query": [
-                { "key": "client_id", "value": "{{client_id}}" },
-                { "key": "redirect_uri", "value": "{{redirect_uri}}" },
-                { "key": "response_type", "value": "code" },
-                { "key": "scope", "value": "snapchat-marketing-api" }
+                {
+                  "key": "client_id",
+                  "value": "{{client_id}}"
+                },
+                {
+                  "key": "redirect_uri",
+                  "value": "{{redirect_uri}}"
+                },
+                {
+                  "key": "response_type",
+                  "value": "code"
+                },
+                {
+                  "key": "scope",
+                  "value": "snapchat-marketing-api"
+                }
               ]
             },
             "description": "Copy this URL into a browser, sign in with the Masheed Organization Admin account and approve. You'll be sent to redirect_uri with ?code=... — paste that code into the auth_code variable."
@@ -245,11 +350,26 @@
             "body": {
               "mode": "urlencoded",
               "urlencoded": [
-                { "key": "grant_type", "value": "authorization_code" },
-                { "key": "client_id", "value": "{{client_id}}" },
-                { "key": "client_secret", "value": "{{client_secret}}" },
-                { "key": "code", "value": "{{auth_code}}" },
-                { "key": "redirect_uri", "value": "{{redirect_uri}}" }
+                {
+                  "key": "grant_type",
+                  "value": "authorization_code"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{client_id}}"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{client_secret}}"
+                },
+                {
+                  "key": "code",
+                  "value": "{{auth_code}}"
+                },
+                {
+                  "key": "redirect_uri",
+                  "value": "{{redirect_uri}}"
+                }
               ]
             },
             "url": "https://accounts.snapchat.com/login/oauth2/access_token"
@@ -276,10 +396,22 @@
             "body": {
               "mode": "urlencoded",
               "urlencoded": [
-                { "key": "grant_type", "value": "refresh_token" },
-                { "key": "client_id", "value": "{{client_id}}" },
-                { "key": "client_secret", "value": "{{client_secret}}" },
-                { "key": "refresh_token", "value": "{{refresh_token}}" }
+                {
+                  "key": "grant_type",
+                  "value": "refresh_token"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{client_id}}"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{client_secret}}"
+                },
+                {
+                  "key": "refresh_token",
+                  "value": "{{refresh_token}}"
+                }
               ]
             },
             "url": "https://accounts.snapchat.com/login/oauth2/access_token",
@@ -310,10 +442,19 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{access_token}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"webhook_integrations\": [\n    {\n      \"form_id\": \"{{form_id}}\",\n      \"webhook_url\": \"{{webhook_url}}\"\n    }\n  ]\n}" },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"webhook_integrations\": [\n    {\n      \"form_id\": \"{{form_id}}\",\n      \"webhook_url\": \"{{webhook_url}}\"\n    }\n  ]\n}"
+            },
             "url": "https://adsapi.snapchat.com/v1/lead_gen/integrations/public_webhook",
             "description": "Connects the Masheed lead form to {{webhook_url}}. Saves integration_id and the real hmac_secret into the collection variables."
           }
@@ -322,16 +463,26 @@
           "name": "3 · Ask Snap to send a test lead",
           "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
             "url": "https://adsapi.snapchat.com/v1/lead_gen/integrations/{{integration_id}}/test",
-            "description": "Snap posts sample lead data to your webhook. Check leads.xlsx and the server.js log — and note the exact signature/timestamp header names Snap uses."
+            "description": "Snapchat posts its sample lead to the connected webhook. Proves Snap reaches the server (log: \"Received lead 13cbb197...\") and a sample lead appears in Odoo. Repeats show \"Duplicate lead\"."
           }
         },
         {
           "name": "4 · List webhooks on the form",
           "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
             "url": "https://adsapi.snapchat.com/v1/lead_gen/forms/{{form_id}}/integrations?partner_type=PUBLIC_WEBHOOK"
           }
         },
@@ -339,41 +490,32 @@
           "name": "5 · Delete webhook",
           "request": {
             "method": "DELETE",
-            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
             "url": "https://adsapi.snapchat.com/v1/lead_gen/integrations/{{integration_id}}",
-            "description": "Stops webhook events for the form. Use it to switch from webhook.site to the real server: delete, change webhook_url, then run step 2 again."
+            "description": "Removes the connection {{integration_id}}. Check the id first: deleting the wrong one stops that form's leads."
           }
         }
       ]
     },
     {
-      "name": "3 · WhatsApp connector (direct)",
+      "name": "3 · Odoo CRM",
+      "description": "Calls Odoo's JSON-2 API (Odoo 19+) with the bot user's API key, like server.js does. Set odoo_url and odoo_api_key (Current value only) first. 401 = wrong key.",
       "item": [
         {
-          "name": "Send template to test_phone",
+          "name": "1 · Key check (count leads)",
           "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "// Same phone format server.js sends: digits only, 966 country code, no '+'",
-                  "let d = String(pm.collectionVariables.get('test_phone') || '').replace(/\\D/g, '');",
-                  "if (d.startsWith('00')) d = d.slice(2);",
-                  "if (d.startsWith('05') && d.length === 10) d = '966' + d.slice(1);",
-                  "if (d.startsWith('5') && d.length === 9) d = '966' + d;",
-                  "pm.variables.set('wa_phone', d);",
-                  "if (!pm.collectionVariables.get('wa_token')) console.warn('wa_token is empty: set its Current value first');"
-                ]
-              }
-            },
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Connector accepted the message (2xx)', () => pm.expect(pm.response.code).to.be.within(200, 299));",
-                  "console.log('Connector response:', pm.response.text());"
+                  "pm.test('Odoo answered 200', () => pm.expect(pm.response.code).to.eql(200));",
+                  "pm.test('Returns a number', () => pm.expect(pm.response.json()).to.be.a('number'));"
                 ]
               }
             }
@@ -381,15 +523,263 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{wa_token}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Authorization",
+                "value": "bearer {{odoo_api_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Odoo-Database",
+                "value": "{{odoo_db}}",
+                "disabled": true,
+                "description": "Turn on only if Odoo hosts several databases"
+              }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{wa_phone}}\",\n  \"template_name\": \"{{wa_template}}\",\n  \"components\": [\n    {\n      \"type\": \"body\",\n      \"parameters\": [\n        { \"type\": \"text\", \"text\": \"Test\" }\n      ]\n    }\n  ]\n}"
+              "raw": "{\n  \"domain\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
-            "url": "{{wa_send_url}}",
-            "description": "Sends the same request server.js sends after a consented lead. Sends a real WhatsApp to test_phone.\n\nUse it to confirm wa_token, wa_template work before testing the full webhook. Set the same values as WA_TOKEN / WA_TEMPLATE in the server .env. The response is logged in the Postman console, which shows what the connector returns on success."
+            "url": "{{odoo_url}}/json/2/crm.lead/search_count",
+            "description": "Checks odoo_url and odoo_api_key. Expect 200 and a number (how many leads the bot can see). 401 Invalid apikey = wrong key."
+          }
+        },
+        {
+          "name": "2 · Find id: UTM source \"Snapchat\"",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Odoo answered 200', () => pm.expect(pm.response.code).to.eql(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Source exists', () => pm.expect(r.length).to.be.above(0));",
+                  "console.log(JSON.stringify(r));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "bearer {{odoo_api_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Odoo-Database",
+                "value": "{{odoo_db}}",
+                "disabled": true,
+                "description": "Turn on only if Odoo hosts several databases"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"domain\": [\n    [\n      \"name\",\n      \"=\",\n      \"Snapchat\"\n    ]\n  ],\n  \"fields\": [\n    \"id\",\n    \"name\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{odoo_url}}/json/2/utm.source/search_read",
+            "description": "Returns the id to put in ODOO_SOURCE_ID. An empty list [] means the source doesn't exist yet: create it in Odoo first."
+          }
+        },
+        {
+          "name": "3 · Find id: UTM medium \"Lead form\"",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Odoo answered 200', () => pm.expect(pm.response.code).to.eql(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Medium exists', () => pm.expect(r.length).to.be.above(0));",
+                  "console.log(JSON.stringify(r));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "bearer {{odoo_api_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Odoo-Database",
+                "value": "{{odoo_db}}",
+                "disabled": true,
+                "description": "Turn on only if Odoo hosts several databases"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"domain\": [\n    [\n      \"name\",\n      \"=\",\n      \"Lead form\"\n    ]\n  ],\n  \"fields\": [\n    \"id\",\n    \"name\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{odoo_url}}/json/2/utm.medium/search_read",
+            "description": "Returns the id to put in ODOO_MEDIUM_ID."
+          }
+        },
+        {
+          "name": "4 · Find id: tag \"Snapchat\"",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Odoo answered 200', () => pm.expect(pm.response.code).to.eql(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Tag exists', () => pm.expect(r.length).to.be.above(0));",
+                  "console.log(JSON.stringify(r));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "bearer {{odoo_api_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Odoo-Database",
+                "value": "{{odoo_db}}",
+                "disabled": true,
+                "description": "Turn on only if Odoo hosts several databases"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"domain\": [\n    [\n      \"name\",\n      \"=\",\n      \"Snapchat\"\n    ]\n  ],\n  \"fields\": [\n    \"id\",\n    \"name\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{odoo_url}}/json/2/crm.tag/search_read",
+            "description": "Returns the id to put in ODOO_TAG_ID."
+          }
+        },
+        {
+          "name": "5 · Check the custom field x_snap_lead_id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Odoo answered 200', () => pm.expect(pm.response.code).to.eql(200));",
+                  "pm.test('x_snap_lead_id exists', () => pm.expect(pm.response.json()).to.have.property('x_snap_lead_id'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "bearer {{odoo_api_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Odoo-Database",
+                "value": "{{odoo_db}}",
+                "disabled": true,
+                "description": "Turn on only if Odoo hosts several databases"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"attributes\": [\n    \"string\",\n    \"type\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{odoo_url}}/json/2/crm.lead/fields_get",
+            "description": "Confirms the Studio field x_snap_lead_id exists on crm.lead. Without it the server can't create leads (422 Invalid field)."
+          }
+        },
+        {
+          "name": "6 · Find a lead by Snap lead id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Odoo answered 200', () => pm.expect(pm.response.code).to.eql(200));",
+                  "console.log(JSON.stringify(pm.response.json(), null, 2));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "bearer {{odoo_api_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Odoo-Database",
+                "value": "{{odoo_db}}",
+                "disabled": true,
+                "description": "Turn on only if Odoo hosts several databases"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"domain\": [\n    [\n      \"x_snap_lead_id\",\n      \"=\",\n      \"{{snap_lead_id}}\"\n    ]\n  ],\n  \"fields\": [\n    \"id\",\n    \"name\",\n    \"contact_name\",\n    \"phone\",\n    \"source_id\",\n    \"medium_id\",\n    \"campaign_id\",\n    \"tag_ids\",\n    \"create_date\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{odoo_url}}/json/2/crm.lead/search_read",
+            "description": "Set snap_lead_id to a lead id from the server log (\"Received lead …\"). Shows the Odoo lead the server created for it. [] = not in Odoo (check the server log for \"Odoo for …\")."
           }
         }
       ]
